@@ -23,7 +23,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/labstack/echo/v5"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/labstack/echo/v4"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/project"
@@ -139,24 +140,34 @@ func CheckParameter(svc project.Service, apiPrefix string) echo.MiddlewareFunc {
 				}
 			}
 			if len(projectName) > 0 {
-				// In any case, we need to validate the project name. That will prevent any usage of the project name for a path traversal attack.
-				// This is required specially for method PUT and DELETE since we don't check if the project exists in those cases, so we need to ensure the project name is valid.
-				// Without this check, a user could delete a resource that belongs to a project that doesn't exist by using a path traversal attack like: /api/v1/dashboards/../variables/anyVariableName
-				if err := common.ValidateID(projectName); err != nil {
-					return apiInterface.HandleBadRequestError(fmt.Sprintf("the project name is invalid: %s", err.Error()))
+				userName, err := getUserName(c)
+				if err != nil {
+					return err
 				}
-				// We don't need to verify if a project exists in case we are in a PUT / DELETE request since if the project doesn't exist, then the resource that belongs to a project won't exist either.
-				// Also, we avoid an additional query to the DB like that.
-				if method == http.MethodPost || method == http.MethodGet {
-					if _, err := svc.Get(apiInterface.Parameters{Name: projectName}); err != nil {
-						if databaseModel.IsKeyNotFound(err) {
-							return apiInterface.HandleBadRequestError(apiInterface.ProjectDoesNotExistErrorMessage(projectName))
-						}
-						return err
+				if _, err := svc.GetByNameAndUser(apiInterface.Parameters{Name: projectName, UserName: userName}); err != nil {
+					if databaseModel.IsKeyNotFound(err) {
+						return apiInterface.HandleBadRequestError(apiInterface.ProjectDoesNotExistErrorMessage(projectName))
 					}
 				}
 			}
 			return next(c)
 		}
 	}
+}
+
+func getUserName(ctx echo.Context) (string, error) {
+	fmt.Printf("--------------getUserName------------")
+	token, ok := ctx.Get("user").(*jwt.Token)
+	fmt.Printf("token: %+v\n", token)
+	if !ok {
+		return "", apiInterface.UnauthorizedError
+	}
+
+	claims, ok := token.Claims.(*jwt.RegisteredClaims)
+	fmt.Printf("claims: %+v\n", claims)
+	if !ok {
+		return "", apiInterface.UnauthorizedError
+	}
+
+	return claims.Subject, nil
 }

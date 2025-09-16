@@ -60,6 +60,10 @@ const (
 	PathWhoAmI             = "whoami"
 	PathSearch             = "search"
 	ContextKeyAnonymous    = "anonymous"
+
+	ParamOwner  = "owner"
+	PathOwner   = "owners"
+	ParamFolder = "folder"
 )
 
 const MetricNamespace = "perses"
@@ -77,7 +81,15 @@ func GetProjectParameter(ctx *echo.Context) string {
 	return ctx.Param(ParamProject)
 }
 
-func IsAnonymous(ctx interface{ Get(key string) any }) bool {
+func GetOwnerParameter(ctx echo.Context) string {
+	return ctx.Param(ParamOwner)
+}
+
+func GetFolderParameter(ctx echo.Context) string {
+	return ctx.Param(ParamFolder)
+}
+
+func IsAnonymous(ctx echo.Context) bool {
 	// When there is an anonymous endpoint, the user is not set in the context.
 	// During the authorization process, this is something that must be considered.
 	value := ctx.Get(ContextKeyAnonymous)

@@ -88,6 +88,17 @@ type DAO struct {
 	CaseSensitive bool
 }
 
+func (d *DAO) GetAccessTokenBySHA(sha string) ([]modelV1.AccessToken, error) {
+	//TODO implement me
+	panic("implement me")
+	return nil, nil
+}
+
+func (d *DAO) GetById(kind modelV1.Kind, id int64, entity modelAPI.Entity) error {
+	//TODO implement me
+	panic("implement me")
+}
+
 func (d *DAO) Init() error {
 	return nil
 }
@@ -152,38 +163,19 @@ func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI
 	return nil
 }
 
-func (d *DAO) StreamRaw(query databaseModel.Query, ch chan<- json.RawMessage) error {
-	defer close(ch)
-	folder, prefix, isExist, err := d.buildQuery(query)
-	if err != nil {
-		return fmt.Errorf("unable to build the query: %s", err)
-	}
-	if !isExist {
-		// There is nothing to send to the channel, so we can just stop here and return nil.
-		return nil
-	}
-	var files []string
-	if files, err = d.visit(folder, prefix); err != nil {
-		return fmt.Errorf("unable to visit files: %s", err)
-	}
-	if len(files) <= 0 {
-		// in case the result is empty, we can just stop here and return nil.
-		return nil
-	}
-	for _, file := range files {
-		// now read all files and send them to the channel.
-		data, readErr := readFile(file)
-		if readErr != nil {
-			return fmt.Errorf("unable to read file %s: %s", file, readErr)
-		}
+func (d *DAO) GetIDAndType(metadata modelAPI.Metadata) (int64, string, error) {
 
-		jsonData, jsonErr := d.yamlToJSON(file, data)
-		if jsonErr != nil {
-			return fmt.Errorf("unable to convert YAML to JSON for file %s: %s", file, jsonErr)
-		}
-		ch <- jsonData
-	}
-	return nil
+	return 0, "", nil
+}
+
+func (d *DAO) GetProjectID(metadata modelAPI.Metadata) (int64, error) {
+
+	return 0, nil
+}
+
+func (d *DAO) GetFolderID(metadata modelAPI.Metadata) (int64, error) {
+
+	return 0, nil
 }
 
 func (d *DAO) RawMetadataQuery(_ databaseModel.Query, _ modelV1.Kind) ([]json.RawMessage, error) {

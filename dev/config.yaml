@@ -18,6 +18,8 @@ security:
     providers:
       enable_native: true
 
+#api_prefix: "/observe"
+
 database:
   file:
     folder: "dev/local_db"
@@ -55,12 +57,5 @@ frontend:
     ## File Database setup
 
 plugin:
-  enable_dev: true
-
-datasource:
-  proxy:
-    # The datasources of the dev environment (Prometheus, Tempo, Loki, Pyroscope, ...) are running on localhost.
-    # The loopback interface is denied by default, so it must be explicitly allowed.
-    allowed_networks:
-      - "127.0.0.0/8"
-      - "::1/128"
+  enable_dev: false
+#  path: observe/plugins

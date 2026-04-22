@@ -18,9 +18,31 @@ import { useCallback, useMemo } from 'react';
 import { useDatasourceList } from './datasource-client';
 import { useGlobalDatasourceList } from './global-datasource-client';
 
-export function useDatasourceApi(): DatasourceApi {
-  const { data: globalDatasources } = useGlobalDatasourceList();
-  const { data: datasources } = useDatasourceList({});
+export function buildProxyUrl({
+  project,
+  dashboard,
+  owner,
+  name,
+}: {
+  project?: string;
+  owner?: string | undefined;
+  dashboard?: string;
+  name: string;
+}): string {
+  const basePath = PERSES_APP_CONFIG.api_prefix;
+  let url = `${!project && !dashboard ? 'globaldatasources' : 'datasources'}/${encodeURIComponent(name)}`;
+  if (dashboard) {
+    url = `dashboards/${encodeURIComponent(dashboard)}/${url}`;
+  }
+  if (project) {
+    url = `projects/${encodeURIComponent(project)}/${url}`;
+  }
+  return `${basePath}/proxy/owners/${owner}/${url}`;
+}
+
+export function useDatasourceApi(project?: string): DatasourceApi {
+  const { data: globalDatasources, isLoading: isGlobalDatasourcesPending } = useGlobalDatasourceList();
+  const { data: datasources, isLoading: isDatasourcesPending } = useDatasourceList({ project });
 
   const getDatasource = useCallback(
     async (project: string, selector: DatasourceSelector) => {

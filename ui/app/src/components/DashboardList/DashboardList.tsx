@@ -194,8 +194,33 @@ export function DashboardList(props: DashboardListProperties): ReactElement {
   // It also guarantees the copy is based on the latest version of the dashboard, and not on an outdated cached one.
   const handleDashboardDuplication = useCallback(
     (dashboardInfo: DashboardSelector | EphemeralDashboardInfo) => {
-      if (activeDialog.type !== 'duplicateDashboard') {
-        return;
+      if (activeDialog.type === 'duplicateDashboard') {
+        const targetedDashboard = activeDialog.target;
+        if ('ttl' in dashboardInfo) {
+          navigate(`/projects/${targetedDashboard.metadata.project}/ephemeraldashboard/new`, {
+            state: {
+              name: dashboardInfo.dashboard,
+              spec: {
+                ...targetedDashboard.spec,
+                ttl: dashboardInfo.ttl,
+                display: { name: dashboardInfo.dashboard },
+              },
+            },
+          });
+        } else {
+          navigate(
+            `/projects/${targetedDashboard.metadata.project}/folders/${targetedDashboard.metadata.folderName}/dashboard/new`,
+            {
+              state: {
+                name: dashboardInfo.dashboard,
+                spec: {
+                  ...targetedDashboard.spec,
+                  display: { name: dashboardInfo.dashboard },
+                },
+              },
+            }
+          );
+        }
       }
       const { project, name } = activeDialog.target.metadata;
       getDashboard(project, name)
@@ -271,8 +296,18 @@ export function DashboardList(props: DashboardListProperties): ReactElement {
       {activeDialog.type === 'duplicateDashboard' && (
         <CreateDashboardDialog
           open={activeDialog.type === 'duplicateDashboard'}
-          projects={dashboardCreateAllowedProjects}
-          defaultProject={activeDialog.target.metadata.project}
+          projects={[{ kind: 'Project', metadata: { name: activeDialog.target.metadata.project }, spec: {} }]}
+          folders={[
+            {
+              kind: 'Folder',
+              metadata: {
+                name: activeDialog.target.metadata.folderName ?? '',
+                project: activeDialog.target.metadata.project,
+              },
+              spec: {},
+            },
+          ]}
+          hideProjectSelect={true}
           mode="duplicate"
           name={activeDialog.target.displayName}
           onSuccess={handleDashboardDuplication}

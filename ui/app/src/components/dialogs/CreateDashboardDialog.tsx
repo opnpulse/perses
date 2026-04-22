@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import { Dispatch, DispatchWithoutAction, ReactElement, useEffect, useState } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -26,29 +26,29 @@ import {
 } from '@mui/material';
 import type { EphemeralDashboardInfo, ProjectResource } from '@perses-dev/client';
 import { Dialog, getResourceDisplayName } from '@perses-dev/components';
-import type { DashboardSelector } from '@perses-dev/spec';
-import type { ChangeEvent, Dispatch, DispatchWithoutAction, ReactElement } from 'react';
-import { useCallback, useEffect, useState } from 'react';
-import type { SubmitHandler } from 'react-hook-form';
-import { Controller, FormProvider, useController, useForm, useWatch } from 'react-hook-form';
-
-import type {
-  CreateDashboardInput,
+import { Controller, FormProvider, SubmitHandler, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { EphemeralDashboardInfo, FolderResource, ProjectResource } from '@perses-dev/client';
+import { DashboardSelector } from '@perses-dev/spec';
+import {
   CreateDashboardValidationType,
   CreateEphemeralDashboardValidationType,
+  useEphemeralDashboardValidationSchema,
 } from '../../validation';
-import { useDashboardValidationSchema, useEphemeralDashboardValidationSchema } from '../../validation';
+import { generateMetadataName } from '../../utils/metadata';
+import { useFolderBasedDashboardList } from '../../model/dashboard-client';
+import { useFolderList } from '../../model/folder-client';
 
 interface CreateDashboardProps {
   open: boolean;
   projects: ProjectResource[];
-  defaultProject?: string;
+  folders?: FolderResource[];
   hideProjectSelect?: boolean;
   mode?: 'create' | 'duplicate';
   name?: string;
   onClose: DispatchWithoutAction;
   onSuccess?: Dispatch<DashboardSelector | EphemeralDashboardInfo>;
-  isEphemeralDashboardEnabled: boolean;
+  isEphemeralDashboardEnabled?: boolean;
 }
 
 /**
@@ -62,17 +62,8 @@ interface CreateDashboardProps {
  * @param props.isEphemeralDashboardEnabled Display switch button if ephemeral dashboards are enabled in copy dialog.
  */
 export const CreateDashboardDialog = (props: CreateDashboardProps): ReactElement => {
-  const {
-    open,
-    projects,
-    defaultProject,
-    hideProjectSelect,
-    mode,
-    name,
-    onClose,
-    onSuccess,
-    isEphemeralDashboardEnabled,
-  } = props;
+  const { open, projects, folders, hideProjectSelect, mode, name, onClose, onSuccess, isEphemeralDashboardEnabled } =
+    props;
 
   const [isTempCopyChecked, setTempCopyChecked] = useState<boolean>(false);
   const action = mode === 'duplicate' ? 'Duplicate' : 'Create';
@@ -91,29 +82,13 @@ export const CreateDashboardDialog = (props: CreateDashboardProps): ReactElement
       <Dialog.Header>
         {action} Dashboard{name && ': ' + name}
       </Dialog.Header>
-      {isEphemeralDashboardEnabled && mode === 'duplicate' && (
-        <Dialog.Content sx={{ width: '100%' }}>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={isTempCopyChecked}
-                onChange={(event) => {
-                  setTempCopyChecked(event.target.checked);
-                }}
-              />
-            }
-            label="Create as a temporary copy"
-          />
-        </Dialog.Content>
-      )}
+
       {isTempCopyChecked ? (
         <EphemeralDashboardDuplicationForm
-          {...{ projects: projects, defaultProjectName, sourceProject, hideProjectSelect, onClose, onSuccess }}
+          {...{ projects: projects, folders, hideProjectSelect, onClose, onSuccess }}
         />
       ) : (
-        <DashboardDuplicationForm
-          {...{ projects: projects, defaultProjectName, sourceProject, hideProjectSelect, onClose, onSuccess }}
-        />
+        <DashboardDuplicationForm {...{ projects: projects, folders, hideProjectSelect, onClose, onSuccess }} />
       )}
     </Dialog>
   );
@@ -121,8 +96,7 @@ export const CreateDashboardDialog = (props: CreateDashboardProps): ReactElement
 
 interface DuplicationFormProps {
   projects: ProjectResource[];
-  defaultProjectName: string;
-  sourceProject?: string;
+  folders?: FolderResource[];
   hideProjectSelect?: boolean;
   onClose: DispatchWithoutAction;
   onSuccess?: Dispatch<DashboardSelector | EphemeralDashboardInfo>;
@@ -138,60 +112,76 @@ function ProjectChangeInfo({ sourceProject }: { sourceProject: string }): ReactE
 }
 
 const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => {
-  const { projects, defaultProjectName, sourceProject, hideProjectSelect, onClose, onSuccess } = props;
+  const { projects, folders: foldersProp, hideProjectSelect, onClose, onSuccess } = props;
 
-  // Mirrors the form value, as the name uniqueness must be checked against the dashboards of the selected project.
-  const [projectName, setProjectName] = useState(defaultProjectName);
-  const { schema: dashboardSchemaValidation, isSchemaLoading: isDashboardSchemaValidationLoading } =
-    useDashboardValidationSchema(projectName);
-
-  // Only the first load replaces the form with a spinner, later project switches keep the form visible.
-  const [isFirstSchemaLoad, setIsFirstSchemaLoad] = useState(true);
-  if (isFirstSchemaLoad && !isDashboardSchemaValidationLoading) {
-    setIsFirstSchemaLoad(false);
-  }
-
-  const dashboardForm = useForm<CreateDashboardInput, unknown, CreateDashboardValidationType>({
-    resolver: dashboardSchemaValidation ? zodResolver(dashboardSchemaValidation) : undefined,
-    mode: 'onBlur',
-    defaultValues: { dashboardName: '', projectName: defaultProjectName, tags: [] },
+  const dashboardForm = useForm<CreateDashboardValidationType>({
+    mode: 'onChange',
+    defaultValues: {
+      dashboardName: '',
+      projectName: projects[0]?.metadata.name ?? '',
+      folderName: '',
+      tags: [],
+    },
   });
 
-  const { trigger, getFieldState, control } = dashboardForm;
-  const {
-    field: { onChange: onProjectFieldChange, ...projectField },
-    fieldState: projectFieldState,
-  } = useController({ control, name: 'projectName' });
-  const handleProjectChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      onProjectFieldChange(event);
-      setProjectName(event.target.value);
-    },
-    [onProjectFieldChange],
-  );
+  const projectName = dashboardForm.watch('projectName');
+  const folderName = dashboardForm.watch('folderName');
+  const dashboardName = dashboardForm.watch('dashboardName');
 
-  // Re-validates the name once the dashboards of the newly selected project are loaded.
+  const { data: fetchedFolders = [] } = useFolderList({ project: projectName });
+  const folders = foldersProp ?? fetchedFolders;
+
   useEffect(() => {
-    if (dashboardSchemaValidation && getFieldState('dashboardName').isTouched) {
-      void trigger('dashboardName');
+    if (folders.length > 0 && !folderName) {
+      dashboardForm.setValue('folderName', folders[0]?.metadata.name ?? '');
     }
-  }, [dashboardSchemaValidation, getFieldState, trigger]);
+  }, [folders, folderName, dashboardForm]);
 
-  const handleProcessDashboardForm = useCallback((): SubmitHandler<CreateDashboardValidationType> => {
-    return (data) => {
-      onClose();
-      if (onSuccess) {
-        onSuccess({ project: data.projectName, dashboard: data.dashboardName, tags: data.tags } as DashboardSelector);
-      }
-    };
-  }, [onClose, onSuccess]);
+  const { data: dashboards, isLoading: isDashboardsLoading } = useFolderBasedDashboardList(projectName, folderName);
+  const [isFormValid, setIsFormValid] = useState(false);
+
+  useEffect(() => {
+    if (!dashboardName) {
+      setIsFormValid(false);
+      return;
+    }
+
+    const exists = dashboards?.some(
+      (d) =>
+        d.metadata.project.toLowerCase() === projectName.toLowerCase() &&
+        d.metadata.name.toLowerCase() === generateMetadataName(dashboardName).toLowerCase()
+    );
+
+    if (exists) {
+      dashboardForm.setError('dashboardName', {
+        type: 'manual',
+        message: `Dashboard name '${dashboardName}' already exists in project '${projectName}' and folder '${folderName}'!`,
+      });
+      setIsFormValid(false);
+    } else {
+      dashboardForm.clearErrors('dashboardName');
+      setIsFormValid(true);
+    }
+  }, [dashboards, dashboardName, projectName, folderName]);
+
+  const handleProcessDashboardForm: SubmitHandler<CreateDashboardValidationType> = (data) => {
+    onClose();
+    if (onSuccess) {
+      onSuccess({
+        project: data.projectName,
+        folder: data.folderName,
+        dashboard: data.dashboardName,
+        tags: data.tags,
+      } as DashboardSelector);
+    }
+  };
 
   const handleClose = (): void => {
     onClose();
     dashboardForm.reset();
   };
 
-  if (isFirstSchemaLoad)
+  if (isDashboardsLoading)
     return (
       <Stack
         sx={{
@@ -209,33 +199,31 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
 
   return (
     <FormProvider {...dashboardForm}>
-      <form onSubmit={dashboardForm.handleSubmit(handleProcessDashboardForm())}>
+      <form onSubmit={dashboardForm.handleSubmit(handleProcessDashboardForm)}>
         <Dialog.Content sx={{ width: '100%' }}>
           <Stack gap={1}>
             {!hideProjectSelect && (
-              <TextField
-                select
-                {...projectField}
-                onChange={handleProjectChange}
-                required
-                id="project"
-                label="Project name"
-                type="text"
-                fullWidth
-                error={!!projectFieldState.error}
-                helperText={projectFieldState.error?.message}
-              >
-                {projects.map((option) => {
-                  return (
-                    <MenuItem key={option.metadata.name} value={option.metadata.name}>
-                      {getResourceDisplayName(option)}
-                    </MenuItem>
-                  );
-                })}
-              </TextField>
-            )}
-            {sourceProject !== undefined && projectName !== sourceProject && (
-              <ProjectChangeInfo sourceProject={sourceProject} />
+              <Controller
+                control={dashboardForm.control}
+                name="projectName"
+                render={({ field, fieldState }) => (
+                  <TextField
+                    select
+                    {...field}
+                    required
+                    label="Project name"
+                    fullWidth
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                  >
+                    {projects.map((option) => (
+                      <MenuItem key={option.metadata.name} value={option.metadata.name}>
+                        {getResourceDisplayName(option)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
             )}
             <Controller
               control={dashboardForm.control}
@@ -245,13 +233,32 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
                   {...field}
                   required
                   margin="dense"
-                  id="name"
                   label="Dashboard Name"
-                  type="text"
                   fullWidth
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}
                 />
+              )}
+            />
+            <Controller
+              control={dashboardForm.control}
+              name="folderName"
+              render={({ field, fieldState }) => (
+                <TextField
+                  select
+                  {...field}
+                  required
+                  label="Folder"
+                  fullWidth
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
+                >
+                  {folders.map((option) => (
+                    <MenuItem key={option.metadata.name} value={option.metadata.name}>
+                      {option.metadata.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
               )}
             />
             <Controller
@@ -295,11 +302,7 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
           </Stack>
         </Dialog.Content>
         <Dialog.Actions>
-          <Button
-            variant="contained"
-            disabled={isDashboardSchemaValidationLoading || !dashboardForm.formState.isValid}
-            type="submit"
-          >
+          <Button variant="contained" type="submit" disabled={!isFormValid}>
             Add
           </Button>
           <Button variant="outlined" color="secondary" onClick={handleClose}>

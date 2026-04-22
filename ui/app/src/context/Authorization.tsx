@@ -11,14 +11,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Action, Permission, ProjectResource, Scope } from '@perses-dev/client';
-import type { ReactElement, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
-
-import { useUsername } from '../model/auth/auth-client';
-import { enableRefreshFetch } from '../model/fetch';
-import { useProjectList } from '../model/project-client';
+import { createContext, ReactElement, ReactNode, useContext, useMemo } from 'react';
+import { Action, Permission, ProjectResource, Scope } from '@perses-dev/client';
 import { useUserPermissions } from '../model/user-client';
+import { useProjectList } from '../model/project-client';
+import { enableRefreshFetch } from '../model/fetch';
+import { useUserApi } from '../model/auth/auth-client';
 import { useIsDelegatedAuthnProviderEnabled, useIsAuthEnabled } from './Config';
 
 // Used as placeholder for checking Global permissions
@@ -41,7 +39,8 @@ export function AuthorizationProvider(props: { children: ReactNode }): ReactElem
     enableRefreshFetch();
   }
 
-  const username = useUsername();
+  const { data: owner } = useUserApi();
+  const username = owner?.metadata?.name || '';
   const { data } = useUserPermissions(username);
   const contextValue: AuthorizationContext = useMemo(
     () => ({

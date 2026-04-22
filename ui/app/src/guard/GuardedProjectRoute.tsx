@@ -13,41 +13,37 @@
 
 import { LinearProgress } from '@mui/material';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useEffect } from 'react';
-import { Outlet, useNavigate, useParams } from 'react-router-dom';
-
-import { useProject } from '../model/project-client';
-
-interface ProjectRouteContentProps {
-  projectName: string;
-}
-
-function ProjectRouteContent({ projectName }: ProjectRouteContentProps): ReactElement {
-  const navigate = useNavigate();
-  const { exceptionSnackbar } = useSnackbar();
-  const { error, isPending } = useProject(projectName);
-
-  useEffect(() => {
-    if (error) {
-      exceptionSnackbar(error);
-      navigate('/');
-    }
-  }, [error, exceptionSnackbar, navigate]);
-
-  if (isPending || error) {
-    return <LinearProgress />;
-  }
-
-  return <Outlet />;
-}
+import { ProjectResource } from '@perses-dev/client';
+import { getProject } from '../model/project-client';
+import { useActiveUser } from '../model/auth/auth-client';
 
 function GuardedProjectRoute(): ReactElement {
   const { projectName } = useParams();
-  if (projectName === undefined || projectName === '') {
-    return <Outlet />;
-  }
-  return <ProjectRouteContent projectName={projectName} />;
+  const navigate = useNavigate();
+  const { exceptionSnackbar } = useSnackbar();
+  const [projectPromise, setProjectPromise] = useState<Promise<ProjectResource>>();
+  const owner = useActiveUser();
+
+  useEffect(() => {
+    if (projectName === undefined || projectName === '') {
+      return;
+    }
+    setProjectPromise(
+      getProject(owner, projectName).catch((err) => {
+        exceptionSnackbar(err);
+        navigate('/');
+        throw err;
+      })
+    );
+  }, [exceptionSnackbar, navigate, projectName]);
+
+  return (
+    <Suspense fallback={<LinearProgress />}>
+      <Await resolve={projectPromise}>
+        <Outlet />
+      </Await>
+    </Suspense>
+  );
 }
 
 export default GuardedProjectRoute;

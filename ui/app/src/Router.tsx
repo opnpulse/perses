@@ -31,7 +31,6 @@ import { AuthorizationProvider } from './context/Authorization';
 import {
   ConfigContextProvider,
   useIsAuthEnabled,
-  useIsDelegatedAuthnProviderEnabled,
   useIsEphemeralDashboardEnabled,
   useIsExplorerEnabled,
 } from './context/Config';
@@ -41,18 +40,18 @@ import { buildRedirectQueryString, useIsLoggedIn, useRedirectQueryParam } from '
 import {
   AdminRoute,
   ConfigRoute,
-  DelegatedAuthnErrorRoute,
   ExploreRoute,
   ImportRoute,
+  LoginUrl,
+  PlatformLoginRoute,
   ProfileRoute,
   ProjectRoute,
-  SignInRoute,
-  SignUpRoute,
 } from './model/route';
-import DelegatedAuthnErrorView from './views/auth/DelegatedAuthnErrorView';
-import SignInView from './views/auth/SignInView';
-import SignUpView from './views/auth/SignUpView';
 import HomeView from './views/home/HomeView';
+// Default route is eagerly loaded
+import App from './App';
+import { PERSES_APP_CONFIG } from './config';
+import { buildRedirectQueryString, useIsAccessTokenExist } from './model/auth/auth-client';
 
 // Other routes are lazy-loaded for code-splitting
 const ImportView = lazy(() => import('./views/import/ImportView'));
@@ -110,108 +109,76 @@ function AppProviders(): ReactElement {
   );
 }
 
-const router = createBrowserRouter(
-  [
-    {
-      path: '/',
-      Component: AppProviders,
-      children: [
-        {
-          path: '',
-          element: <RequireAuth />,
-          children: [
-            { index: true, Component: HomeView, handle: { title: 'Home' } satisfies PageTitleHandle },
-            { path: ProfileRoute, Component: ProfileView, handle: { title: 'Profile' } satisfies PageTitleHandle },
-            {
-              path: AdminRoute,
-              handle: { title: 'Administration' } satisfies PageTitleHandle,
-              children: [
-                { index: true, Component: AdminView },
-                { path: ':tab', Component: AdminView },
-              ],
-            },
-            { path: ConfigRoute, Component: ConfigView, handle: { title: 'Configuration' } satisfies PageTitleHandle },
-            { path: ImportRoute, Component: ImportView, handle: { title: 'Import' } satisfies PageTitleHandle },
-            { path: ProjectRoute, Component: ProjectView, handle: { title: 'Projects' } satisfies PageTitleHandle },
-            {
-              path: ExploreRoute,
-              handle: { title: 'Explore' } satisfies PageTitleHandle,
-              element: <RequireExplorerEnabled />,
-              children: [{ index: true, Component: ExploreView }],
-            },
-            {
-              path: ProjectRoute,
-              element: <GuardedProjectRoute />,
-              children: [
-                { index: true, element: <Navigate to="/" replace /> },
-                {
-                  path: `:projectName`,
-                  handle: { title: ({ projectName }): string | undefined => projectName } satisfies PageTitleHandle,
-                  children: [
-                    { index: true, Component: ProjectView },
-                    {
-                      path: 'dashboard/new',
-                      Component: CreateDashboardView,
-                      handle: { title: 'New Dashboard' } satisfies PageTitleHandle,
-                    },
-                    {
-                      path: 'dashboards/:dashboardName',
-                      Component: DashboardView,
-                      handle: {
-                        title: ({ dashboardName }): string | undefined => dashboardName,
-                      } satisfies PageTitleHandle,
-                    },
-                    {
-                      path: 'ephemeraldashboard/new',
-                      handle: { title: 'New Ephemeral Dashboard' } satisfies PageTitleHandle,
-                      element: <RequireEphemeralDashboardEnabled />,
-                      children: [{ index: true, Component: CreateEphemeralDashboardView }],
-                    },
-                    {
-                      path: 'ephemeraldashboards/:ephemeralDashboardName',
-                      handle: {
-                        title: ({ ephemeralDashboardName }): string | undefined => ephemeralDashboardName,
-                      } satisfies PageTitleHandle,
-                      element: <RequireEphemeralDashboardEnabled />,
-                      children: [{ index: true, Component: EphemeralDashboardView }],
-                    },
-                    { path: ':tab', Component: ProjectView },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          path: '',
-          element: <AlreadyLoggedIn />,
-          children: [
-            {
-              path: SignInRoute,
-              handle: { title: 'Sign In' } satisfies PageTitleHandle,
-              element: <RequireAuthEnabled />,
-              children: [{ index: true, Component: SignInView }],
-            },
-            {
-              path: SignUpRoute,
-              handle: { title: 'Sign Up' } satisfies PageTitleHandle,
-              element: <RequireAuthEnabled />,
-              children: [{ index: true, Component: SignUpView }],
-            },
-            {
-              path: DelegatedAuthnErrorRoute,
-              handle: { title: 'Authentication Error' } satisfies PageTitleHandle,
-              element: <RequireAuthEnabled />,
-              children: [{ index: true, Component: DelegatedAuthnErrorView }],
-            },
-          ],
-        },
-      ],
-    },
-    { path: '*', element: <Navigate to="/" replace /> },
-  ],
-  { basename: PERSES_APP_CONFIG.api_prefix },
-);
+function Router(): ReactElement {
+  const router = createBrowserRouter(
+    [
+      {
+        path: '/',
+        Component: AppProviders,
+        children: [
+          {
+            path: '',
+            element: <RequireAuth />,
+            children: [
+              { index: true, Component: HomeView },
+              { path: ProfileRoute, Component: ProfileView },
+              {
+                path: AdminRoute,
+                children: [
+                  { index: true, Component: AdminView },
+                  { path: ':tab', Component: AdminView },
+                ],
+              },
+              { path: ConfigRoute, Component: ConfigView },
+              { path: ImportRoute, Component: ImportView },
+              { path: ProjectRoute, Component: ProjectView },
+              {
+                path: ExploreRoute,
+                element: <RequireExplorerEnabled />,
+                children: [{ index: true, Component: ExploreView }],
+              },
+              {
+                path: ProjectRoute,
+                element: <GuardedProjectRoute />,
+                children: [
+                  { index: true, element: <Navigate to="/" replace /> },
+                  {
+                    path: `:projectName`,
+                    children: [
+                      { index: true, Component: ProjectView },
+                      { path: 'folders/:folderName/dashboard/new', Component: CreateDashboardView },
+                      { path: 'folders/:folderName/dashboards/:dashboardName', Component: DashboardView },
+                      {
+                        path: 'ephemeraldashboard/new',
+                        element: <RequireEphemeralDashboardEnabled />,
+                        children: [{ index: true, Component: CreateEphemeralDashboardView }],
+                      },
+                      {
+                        path: 'ephemeraldashboards/:ephemeralDashboardName',
+                        element: <RequireEphemeralDashboardEnabled />,
+                        children: [{ index: true, Component: EphemeralDashboardView }],
+                      },
+                      { path: ':tab', Component: ProjectView },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            path: PlatformLoginRoute,
+            element: <RequireAuthEnabled />,
+            children: [{ index: true, Component: Outlet }],
+          },
+        ],
+      },
+      {
+        path: '*',
+        element: <CatchAllRedirect />,
+      },
+    ],
+    { basename: PERSES_APP_CONFIG.api_prefix }
+  );
 
 function Router(): ReactElement {
   return (
@@ -219,6 +186,41 @@ function Router(): ReactElement {
       <RouterProvider router={router} />
     </Suspense>
   );
+}
+
+/**
+ * This component aims to redirect the user to the SignIn page if not logged in.
+ * Otherwise, it just loads the underlying component(s) defined as children.
+ * This is leveraging the following mechanism:
+ * https://reactrouter.com/en/main/upgrading/v5#refactor-custom-routes
+ * https://gist.github.com/mjackson/d54b40a094277b7afdd6b81f51a0393f
+ * @param children
+ * @constructor
+ */
+function RequireAuth(): ReactElement | null {
+  const isAuthEnabled = useIsAuthEnabled();
+  const isAccessTokenExist = useIsAccessTokenExist();
+  const location = useLocation();
+  if (!isAuthEnabled || isAccessTokenExist) {
+    return <Outlet />;
+  }
+
+  let redirectUrl = LoginUrl;
+  if (location.pathname !== '' && location.pathname !== '/') {
+    redirectUrl += `?${buildRedirectQueryString(location.pathname + location.search)}`;
+  }
+  window.location.href = redirectUrl;
+
+  return null;
+}
+
+function RequireAuthEnabled(): ReactElement {
+  const isAuthEnabled = useIsAuthEnabled();
+  const isAccessTokenExist = useIsAccessTokenExist();
+  if (!isAuthEnabled || isAccessTokenExist) {
+    return <Navigate to="/" replace />;
+  }
+  return <Outlet />;
 }
 
 function RequireExplorerEnabled(): ReactElement {
@@ -237,45 +239,14 @@ function RequireEphemeralDashboardEnabled(): ReactElement {
   return <Outlet />;
 }
 
-function AlreadyLoggedIn(): ReactElement {
-  const isLoggedIn = useIsLoggedIn();
-  const params = useRedirectQueryParam();
-  if (isLoggedIn) {
-    return <Navigate to={params} replace />;
-  }
-  return <Outlet />;
-}
-
-/**
- * This component aims to redirect the user to the SignIn page if not logged in
- * or to the delegated authn error page if there is an error with the delegated authn.
- * Otherwise, it just loads the underlying component(s) defined as children.
- * This is leveraging the following mechanism:
- * https://reactrouter.com/en/main/upgrading/v5#refactor-custom-routes
- * https://gist.github.com/mjackson/d54b40a094277b7afdd6b81f51a0393f
- * @constructor
- */
-function RequireAuth(): ReactElement {
-  const isDelegatedAuthnProviderEnabled = useIsDelegatedAuthnProviderEnabled();
-  const isAuthEnabled = useIsAuthEnabled();
-  const isLoggedIn = useIsLoggedIn();
+function CatchAllRedirect(): ReactElement {
   const location = useLocation();
-  if (!isAuthEnabled || isLoggedIn) {
+
+  if (location.pathname === PlatformLoginRoute) {
     return <Outlet />;
   }
-  let to = isDelegatedAuthnProviderEnabled ? DelegatedAuthnErrorRoute : SignInRoute;
-  if (location.pathname !== '' && location.pathname !== '/') {
-    to += `?${buildRedirectQueryString(location.pathname + location.search)}`;
-  }
-  return <Navigate to={to} />;
-}
 
-function RequireAuthEnabled(): ReactElement {
-  const isAuthEnabled = useIsAuthEnabled();
-  if (!isAuthEnabled) {
-    return <Navigate to="/" replace />;
-  }
-  return <Outlet />;
+  return <Navigate to="/" replace />;
 }
 
 export default Router;

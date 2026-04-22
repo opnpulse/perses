@@ -39,13 +39,12 @@ import {
   YahooLoginButton,
   ZaloLoginButton,
 } from 'react-social-login-buttons';
-
-import DarkThemePersesLogo from '../../components/logo/DarkThemePersesLogo';
-import LightThemePersesLogo from '../../components/logo/LightThemePersesLogo';
-import PersesLogoCropped from '../../components/logo/PersesLogoCropped';
-import { PERSES_APP_CONFIG } from '../../config';
-import { useConfigContext, useIsNativeAuthnProviderEnabled, useLogo } from '../../context/Config';
-import { useDarkMode } from '../../context/DarkMode';
+import * as React from 'react';
+import Gitlab from 'mdi-material-ui/Gitlab';
+import Bitbucket from 'mdi-material-ui/Bitbucket';
+import BrandLogo from '../../components/logo/BrandLogo';
+import { useIsLaptopSize } from '../../utils/browser-size';
+import { useConfigContext, useIsNativeAuthnProviderEnabled } from '../../context/Config';
 import { buildRedirectQueryString, useRedirectQueryParam } from '../../model/auth/auth-client';
 import { useIsLaptopSize } from '../../utils/browser-size';
 
@@ -122,42 +121,7 @@ function computeSocialButtonFromURL(theme: Theme, url: string): SocialLoginButto
   return DEFAULT_SOCIAL_BUTTON(theme);
 }
 
-export function PersesLogo({
-  isLaptopSize,
-  isDarkModeEnabled,
-}: {
-  isLaptopSize: boolean;
-  isDarkModeEnabled: boolean;
-}): ReactElement {
-  const logo = useLogo();
-  // Keep the URL that failed to load, so the Perses logo is used as a fallback until the configured URL changes.
-  const [failedURL, setFailedURL] = useState<string>();
-  if (logo?.sign_in_url && logo.sign_in_url !== failedURL) {
-    const signInURL = logo.sign_in_url;
-    return (
-      <Box
-        component="img"
-        src={signInURL}
-        alt="Logo"
-        onError={() => setFailedURL(signInURL)}
-        sx={{ width: 'min(394px, 85%)', height: 116, objectFit: 'contain' }}
-      />
-    );
-  }
-
-  if (!isLaptopSize) {
-    return <PersesLogoCropped />;
-  }
-
-  if (isDarkModeEnabled) {
-    return <DarkThemePersesLogo />;
-  }
-
-  return <LightThemePersesLogo />;
-}
-
 export function SignWrapper(props: { children: ReactNode }): ReactElement {
-  const { isDarkModeEnabled } = useDarkMode();
   const isLaptopSize = useIsLaptopSize();
   const config = useConfigContext();
   const theme = useTheme();
@@ -186,7 +150,7 @@ export function SignWrapper(props: { children: ReactNode }): ReactElement {
       justifyContent="center"
       gap={2}
     >
-      <PersesLogo isLaptopSize={isLaptopSize} isDarkModeEnabled={isDarkModeEnabled} />
+      <BrandLogo />
       <Divider
         orientation={isLaptopSize ? 'vertical' : 'horizontal'}
         variant="middle"

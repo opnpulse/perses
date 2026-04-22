@@ -22,7 +22,10 @@ import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 
 import ProjectBreadcrumbs from '../../../components/breadcrumbs/ProjectBreadcrumbs';
-import { PERSES_APP_CONFIG } from '../../../config';
+import { useDatasourceApi } from '../../../model/datasource-api';
+import { useProject } from '../../../model/project-client';
+import { useVariableList } from '../../../model/variable-client';
+import { buildProjectVariableDefinition } from '../../../utils/variables';
 import {
   useIsKeyboardShortcutsEnabled,
   useIsLocalDatasourceEnabled,
@@ -65,23 +68,18 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
   const isLocalDatasourceEnabled = useIsLocalDatasourceEnabled();
   const isLocalVariableEnabled = useIsLocalVariableEnabled();
   const isKeyboardShortcutsEnabled = useIsKeyboardShortcutsEnabled();
-  const isLockModeAvailable = useIsLockModeAvailable();
-  const datasourceApi = useDatasourceApi();
+  const datasourceApi = useDatasourceApi(dashboardResource.metadata.project);
   const pluginLoader = useRemotePluginLoader();
 
   // Collect the Project variables and setup external variables from it
-  const { data: project, isPending: isProjectPending } = useProject(dashboardResource.metadata.project);
-  const { data: globalVars, isPending: isGlobalVarsPending } = useGlobalVariableList();
-  const { data: projectVars, isPending: isProjectVarsPending } = useVariableList(dashboardResource.metadata.project);
+  const { data: project, isLoading: isLoadingProject } = useProject(dashboardResource.metadata.project);
+  const { data: projectVars, isLoading: isLoadingProjectVars } = useVariableList(dashboardResource.metadata.project);
   const externalVariableDefinitions: ExternalVariableDefinition[] | undefined = useMemo(
-    () => [
-      buildProjectVariableDefinition(dashboardResource.metadata.project, projectVars ?? []),
-      buildGlobalVariableDefinition(globalVars ?? []),
-    ],
-    [dashboardResource.metadata.project, projectVars, globalVars],
+    () => [buildProjectVariableDefinition(dashboardResource.metadata.project, projectVars ?? [])],
+    [dashboardResource, projectVars]
   );
 
-  if (isProjectPending || isProjectVarsPending || isGlobalVarsPending) {
+  if (isLoadingProject || isLoadingProjectVars) {
     return (
       <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
         <CircularProgress />
@@ -124,6 +122,7 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
                   dashboardTitleComponent={
                     <ProjectBreadcrumbs
                       dashboardName={getResourceDisplayName(dashboardResource)}
+                      folder={dashboardResource.metadata.folder}
                       project={project}
                       variant={breadcrumbVariant}
                     />

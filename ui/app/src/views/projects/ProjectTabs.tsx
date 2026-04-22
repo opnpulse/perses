@@ -12,12 +12,18 @@
 // limitations under the License.
 
 import { Box, Stack } from '@mui/material';
-import type {
+import { ReactElement, SyntheticEvent, useCallback, useState } from 'react';
+import ViewDashboardIcon from 'mdi-material-ui/ViewDashboard';
+import CodeJsonIcon from 'mdi-material-ui/CodeJson';
+import DatabaseIcon from 'mdi-material-ui/Database';
+import FolderIcon from 'mdi-material-ui/Folder';
+import KeyIcon from 'mdi-material-ui/Key';
+import { useNavigate, useParams } from 'react-router-dom';
+import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
+import {
   DatasourceResource,
-  RoleBindingResource,
-  RoleResource,
-  SecretResource,
   VariableResource,
+  SecretResource,
 } from '@perses-dev/client';
 import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
 import type { DashboardSelector } from '@perses-dev/spec';
@@ -35,43 +41,25 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { CRUDButtonProps } from '../../components/CRUDButton/CRUDButton';
 import { CRUDButton } from '../../components/CRUDButton/CRUDButton';
 import { DatasourceDrawer } from '../../components/datasource/DatasourceDrawer';
-import { CreateDashboardDialog } from '../../components/dialogs/CreateDashboardDialog';
-import { CreateFolderDialog } from '../../components/dialogs/CreateFolderDialog';
-import { RoleBindingDrawer } from '../../components/rolebindings/RoleBindingDrawer';
-import { RoleDrawer } from '../../components/roles/RoleDrawer';
-import { SecretDrawer } from '../../components/secrets/SecretDrawer';
-import { MenuLinkTab, MenuTabs, TabLabel, TabPanel } from '../../components/tabs';
-import { VariableDrawer } from '../../components/variable/VariableDrawer';
-import { useHasPermission } from '../../context/Authorization';
-import {
-  useIsAuthEnabled,
-  useIsEphemeralDashboardEnabled,
-  useIsProjectDatasourceEnabled,
-  useIsProjectVariableEnabled,
-  useIsReadonly,
-} from '../../context/Config';
 import { useCreateDatasourceMutation, useDatasourceList } from '../../model/datasource-client';
-import { useEphemeralDashboardList } from '../../model/ephemeral-dashboard-client';
-import { useCreateRoleMutation, useRoleList } from '../../model/role-client';
-import { useCreateRoleBindingMutation, useRoleBindingList } from '../../model/rolebinding-client';
-import { ImportRoute } from '../../model/route';
-import { useSearchDashboards } from '../../model/search-client';
-import { useCreateSecretMutation, useSecretList } from '../../model/secret-client';
 import { useCreateVariableMutation, useVariableList } from '../../model/variable-client';
+import { useIsProjectDatasourceEnabled, useIsProjectVariableEnabled, useIsReadonly } from '../../context/Config';
+import { MenuTab, MenuTabs, TabLabel, TabPanel } from '../../components/tabs';
 import { useIsMobileSize } from '../../utils/browser-size';
+import { SecretDrawer } from '../../components/secrets/SecretDrawer';
+import { useCreateSecretMutation, useSecretList } from '../../model/secret-client';
+import { useHasPermission } from '../../context/Authorization';
+import { useDashboardList } from '../../model/dashboard-client';
 import { ProjectDashboards } from './tabs/ProjectDashboards';
-import { ProjectDatasources } from './tabs/ProjectDatasources';
-import { ProjectEphemeralDashboards } from './tabs/ProjectEphemeralDashboards';
-import { ProjectRoleBindings } from './tabs/ProjectRoleBindings';
-import { ProjectRoles } from './tabs/ProjectRoles';
-import { ProjectSecrets } from './tabs/ProjectSecrets';
 import { ProjectVariables } from './tabs/ProjectVariables';
+import { ProjectDatasources } from './tabs/ProjectDatasources';
+import { ProjectSecrets } from './tabs/ProjectSecrets';
+import { useFolderList } from '../../model/folder-client';
+import { ProjectFolders } from './tabs/ProjectFolders';
 
+const foldersTabIndex = 'folders';
 const dashboardsTabIndex = 'dashboards';
-const ephemeralDashboardsTabIndex = 'ephemeraldashboards';
 const datasourcesTabIndex = 'datasources';
-const rolesTabIndex = 'roles';
-const roleBindingsTabIndex = 'rolesbindings';
 const secretsTabIndex = 'secrets';
 const variablesTabIndex = 'variables';
 
@@ -85,33 +73,24 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
 
   const createDatasourceMutation = useCreateDatasourceMutation(projectName);
-  const createRoleMutation = useCreateRoleMutation(projectName);
-  const createRoleBindingMutation = useCreateRoleBindingMutation(projectName);
   const createSecretMutation = useCreateSecretMutation(projectName);
   const createVariableMutation = useCreateVariableMutation(projectName);
 
   const [isCreateDashboardDialogOpened, setCreateDashboardDialogOpened] = useState(false);
   const [isCreateFolderDialogOpened, setCreateFolderDialogOpen] = useState(false);
   const [isDatasourceDrawerOpened, setDatasourceDrawerOpened] = useState(false);
-  const [isRoleDrawerOpened, setRoleDrawerOpened] = useState(false);
-  const [isRoleBindingDrawerOpened, setRoleBindingDrawerOpened] = useState(false);
   const [isSecretDrawerOpened, setSecretDrawerOpened] = useState(false);
   const [isVariableDrawerOpened, setVariableDrawerOpened] = useState(false);
 
   const { t } = useTranslation();
   const isReadonly = useIsReadonly();
-  const isEphemeralDashboardEnabled = useIsEphemeralDashboardEnabled();
+  const { data: folders = [], isLoading } = useFolderList({ project: projectName });
 
   const handleDashboardCreation = (dashboardSelector: DashboardSelector): void => {
-    navigate(`/projects/${dashboardSelector.project}/dashboard/new`, {
+    navigate(`/projects/${dashboardSelector.project}/folders/${dashboardSelector.folder}/dashboard/new`, {
       state: { name: dashboardSelector.dashboard, tags: dashboardSelector.tags },
     });
   };
-
-  const { data } = useRoleList(projectName);
-  const roleSuggestions = useMemo(() => {
-    return (data ?? []).map((role) => role.metadata.name);
-  }, [data]);
 
   const handleDatasourceCreation = useCallback(
     (datasource: DatasourceResource) => {
@@ -127,38 +106,6 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
       });
     },
     [exceptionSnackbar, successSnackbar, createDatasourceMutation],
-  );
-
-  const handleRoleCreation = useCallback(
-    (role: RoleResource) => {
-      createRoleMutation.mutate(role, {
-        onSuccess: (createdRole: RoleResource) => {
-          successSnackbar(`Role ${createdRole.metadata.name} has been successfully created`);
-          setRoleDrawerOpened(false);
-        },
-        onError: (err) => {
-          exceptionSnackbar(err);
-          throw err;
-        },
-      });
-    },
-    [exceptionSnackbar, successSnackbar, createRoleMutation],
-  );
-
-  const handleRoleBindingCreation = useCallback(
-    (roleBinding: RoleBindingResource) => {
-      createRoleBindingMutation.mutate(roleBinding, {
-        onSuccess: (createdRoleBinding: RoleBindingResource) => {
-          successSnackbar(`RoleBinding ${createdRoleBinding.metadata.name} has been successfully created`);
-          setRoleBindingDrawerOpened(false);
-        },
-        onError: (err) => {
-          exceptionSnackbar(err);
-          throw err;
-        },
-      });
-    },
-    [exceptionSnackbar, successSnackbar, createRoleBindingMutation],
   );
 
   const handleSecretCreation = useCallback(
@@ -194,53 +141,46 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
   );
 
   switch (index) {
-    case dashboardsTabIndex:
+    case foldersTabIndex:
       return (
         <>
-          <Box sx={{ gap: 1, display: 'flex' }}>
-            <CRUDButton
-              action="create"
-              scope="Folder"
-              project={projectName}
-              variant="contained"
-              onClick={() => setCreateFolderDialogOpen(true)}
-              {...props}
-            >
-              Add Folder
-            </CRUDButton>
-            <CRUDButton
-              action="create"
-              scope="Dashboard"
-              project={projectName}
-              variant="contained"
-              onClick={() => setCreateDashboardDialogOpened(true)}
-              {...props}
-            >
-              Add Dashboard
-            </CRUDButton>
-            <CRUDButton
-              action="create"
-              scope="Dashboard"
-              project={projectName}
-              variant="contained"
-              onClick={() => navigate(`${ImportRoute}?project=${encodeURIComponent(projectName)}`)}
-              {...props}
-            >
-              {t('import_dashboard')}
-            </CRUDButton>
-          </Box>
-          <CreateDashboardDialog
-            open={isCreateDashboardDialogOpened}
-            projects={[{ kind: 'Project', metadata: { name: projectName }, spec: {} }]}
-            hideProjectSelect={true}
-            onClose={() => setCreateDashboardDialogOpened(false)}
-            onSuccess={handleDashboardCreation}
-            isEphemeralDashboardEnabled={isEphemeralDashboardEnabled}
-          />
+          <CRUDButton
+            action="create"
+            scope="Folder"
+            project={projectName}
+            variant="contained"
+            onClick={() => setCreateFolderDialogOpen(true)}
+            {...props}
+          >
+            Add Folder
+          </CRUDButton>
           <CreateFolderDialog
             projectName={projectName}
             open={isCreateFolderDialogOpened}
             onClose={() => setCreateFolderDialogOpen(false)}
+          />
+        </>
+      );
+    case dashboardsTabIndex:
+      return (
+        <>
+          <CRUDButton
+            action="create"
+            scope="Dashboard"
+            project={projectName}
+            variant="contained"
+            onClick={() => setCreateDashboardDialogOpened(true)}
+            {...props}
+          >
+            Add Dashboard
+          </CRUDButton>
+          <CreateDashboardDialog
+            open={isCreateDashboardDialogOpened}
+            projects={[{ kind: 'Project', metadata: { name: projectName }, spec: {} }]}
+            folders={folders}
+            hideProjectSelect={true}
+            onClose={() => setCreateDashboardDialogOpened(false)}
+            onSuccess={handleDashboardCreation}
           />
         </>
       );
@@ -278,72 +218,6 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
             isReadonly={isReadonly}
             onSave={handleDatasourceCreation}
             onClose={() => setDatasourceDrawerOpened(false)}
-          />
-        </>
-      );
-    case rolesTabIndex:
-      return (
-        <>
-          <CRUDButton
-            action="create"
-            scope="Role"
-            project={projectName}
-            variant="contained"
-            onClick={() => setRoleDrawerOpened(true)}
-            {...props}
-          >
-            Add Role
-          </CRUDButton>
-          <RoleDrawer
-            role={{
-              kind: 'Role',
-              metadata: {
-                name: 'NewRole',
-                project: projectName,
-              },
-              spec: {
-                permissions: [],
-              },
-            }}
-            isOpen={isRoleDrawerOpened}
-            action="create"
-            isReadonly={isReadonly}
-            onSave={handleRoleCreation}
-            onClose={() => setRoleDrawerOpened(false)}
-          />
-        </>
-      );
-    case roleBindingsTabIndex:
-      return (
-        <>
-          <CRUDButton
-            action="create"
-            scope="RoleBinding"
-            project={projectName}
-            variant="contained"
-            onClick={() => setRoleBindingDrawerOpened(true)}
-            {...props}
-          >
-            Add Role Binding
-          </CRUDButton>
-          <RoleBindingDrawer
-            roleBinding={{
-              kind: 'RoleBinding',
-              metadata: {
-                name: 'NewRoleBinding',
-                project: projectName,
-              },
-              spec: {
-                role: '',
-                subjects: [],
-              },
-            }}
-            roleSuggestions={roleSuggestions}
-            isOpen={isRoleBindingDrawerOpened}
-            action="create"
-            isReadonly={isReadonly}
-            onSave={handleRoleBindingCreation}
-            onClose={() => setRoleBindingDrawerOpened(false)}
           />
         </>
       );
@@ -433,14 +307,10 @@ interface DashboardVariableTabsProps {
 export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
   const { projectName, initialTab } = props;
   const { tab } = useParams();
-  const isAuthEnabled = useIsAuthEnabled();
   const isProjectDatasourceEnabled = useIsProjectDatasourceEnabled();
   const isProjectVariableEnabled = useIsProjectVariableEnabled();
 
   const isMobileSize = useIsMobileSize();
-  const isEphemeralDashboardEnabled = useIsEphemeralDashboardEnabled();
-  const { data } = useEphemeralDashboardList(projectName);
-  const hasEphemeralDashboards = (data ?? []).length > 0;
 
   const value = (tab ?? initialTab ?? dashboardsTabIndex).toLowerCase();
 
@@ -449,14 +319,11 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
   const { data: variables } = useVariableList(projectName);
   const { data: datasources } = useDatasourceList({ project: projectName });
   const { data: secrets } = useSecretList(projectName);
-  const { data: roles } = useRoleList(projectName);
-  const { data: roleBindings } = useRoleBindingList(projectName);
+
+  const [value, setValue] = useState((initialTab ?? foldersTabIndex).toLowerCase());
 
   const hasDashboardReadPermission = useHasPermission('read', projectName, 'Dashboard');
   const hasDatasourceReadPermission = useHasPermission('read', projectName, 'Datasource');
-  const hasEphemeralDashboardReadPermission = useHasPermission('read', projectName, 'EphemeralDashboard');
-  const hasRoleReadPermission = useHasPermission('read', projectName, 'Role');
-  const hasRoleBindingReadPermission = useHasPermission('read', projectName, 'RoleBinding');
   const hasSecretReadPermission = useHasPermission('read', projectName, 'Secret');
   const hasVariableReadPermission = useHasPermission('read', projectName, 'Variable');
 
@@ -482,7 +349,15 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
           allowScrollButtonsMobile
           aria-label="Project tabs"
         >
-          <MenuLinkTab
+          <MenuTab
+            label="Folders"
+            icon={<FolderIcon />}
+            iconPosition="start"
+            {...a11yProps(foldersTabIndex)}
+            value={foldersTabIndex}
+            disabled={!hasDashboardReadPermission}
+          />
+          <MenuTab
             label={<TabLabel label="Dashboards" count={dashboards?.length} />}
             icon={<ViewDashboardIcon />}
             iconPosition="start"
@@ -491,17 +366,6 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
             to={`/projects/${projectName}/${dashboardsTabIndex}`}
             disabled={!hasDashboardReadPermission}
           />
-          {(hasEphemeralDashboards || tab === ephemeralDashboardsTabIndex) && (
-            <MenuLinkTab
-              label="Ephemeral Dashboards"
-              icon={<ViewDashboardIcon />}
-              iconPosition="start"
-              {...a11yProps(ephemeralDashboardsTabIndex)}
-              value={ephemeralDashboardsTabIndex}
-              to={`/projects/${projectName}/${ephemeralDashboardsTabIndex}`}
-              disabled={!hasEphemeralDashboardReadPermission}
-            />
-          )}
           {isProjectVariableEnabled && (
             <MenuLinkTab
               label={<TabLabel label="Variables" count={variables?.length} />}
@@ -533,40 +397,17 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
             to={`/projects/${projectName}/${secretsTabIndex}`}
             disabled={!hasSecretReadPermission}
           />
-          {isAuthEnabled && (
-            <MenuLinkTab
-              label={<TabLabel label="Roles" count={roles?.length} />}
-              icon={<ShieldIcon />}
-              iconPosition="start"
-              {...a11yProps(rolesTabIndex)}
-              value={rolesTabIndex}
-              to={`/projects/${projectName}/${rolesTabIndex}`}
-              disabled={!hasRoleReadPermission}
-            />
-          )}
-          {isAuthEnabled && (
-            <MenuLinkTab
-              label={<TabLabel label="Role Bindings" count={roleBindings?.length} />}
-              icon={<ShieldAccountIcon />}
-              iconPosition="start"
-              {...a11yProps(roleBindingsTabIndex)}
-              value={roleBindingsTabIndex}
-              to={`/projects/${projectName}/${roleBindingsTabIndex}`}
-              disabled={!hasRoleBindingReadPermission}
-            />
-          )}
         </MenuTabs>
         {!isMobileSize && <TabButton index={value} projectName={projectName} />}
       </Stack>
+      <TabPanel value={value} idPrefix="project" index={foldersTabIndex} sx={{ marginTop: isMobileSize ? 1 : 2 }}>
+        <ProjectFolders projectName={projectName} id="project-folder-list" />
+      </TabPanel>
+
       {isMobileSize && <TabButton index={value} projectName={projectName} fullWidth sx={{ marginTop: 0.5 }} />}
       <TabPanel value={value} idPrefix="project" index={dashboardsTabIndex} sx={{ marginTop: 0 }}>
         <ProjectDashboards projectName={projectName} id="main-dashboard-list" />
       </TabPanel>
-      {isEphemeralDashboardEnabled && hasEphemeralDashboards && (
-        <TabPanel value={value} idPrefix="project" index={ephemeralDashboardsTabIndex} sx={{ marginTop: 0 }}>
-          <ProjectEphemeralDashboards projectName={projectName} id="project-ephemeral-dashboard-list" />
-        </TabPanel>
-      )}
       {isProjectVariableEnabled && (
         <TabPanel value={value} idPrefix="project" index={variablesTabIndex} sx={{ marginTop: 0 }}>
           <ProjectVariables projectName={projectName} id="project-variable-list" />
@@ -580,16 +421,6 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
       <TabPanel value={value} idPrefix="project" index={secretsTabIndex} sx={{ marginTop: 0 }}>
         <ProjectSecrets projectName={projectName} id="project-secret-list" />
       </TabPanel>
-      {isAuthEnabled && (
-        <>
-          <TabPanel value={value} idPrefix="project" index={rolesTabIndex} sx={{ marginTop: 0 }}>
-            <ProjectRoles projectName={projectName} id="project-role-list" />
-          </TabPanel>
-          <TabPanel value={value} idPrefix="project" index={roleBindingsTabIndex} sx={{ marginTop: 0 }}>
-            <ProjectRoleBindings projectName={projectName} id="project-rolebinding-list" />
-          </TabPanel>
-        </>
-      )}
     </Box>
   );
 }

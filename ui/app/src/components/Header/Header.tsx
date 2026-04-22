@@ -12,12 +12,20 @@
 // limitations under the License.
 
 import { AppBar, Box, Button, Divider, Toolbar } from '@mui/material';
-import Cog from 'mdi-material-ui/Cog';
-import Compass from 'mdi-material-ui/Compass';
-import ShieldStar from 'mdi-material-ui/ShieldStar';
-import type { ReactElement } from 'react';
-import React, { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { useIsLaptopSize, useIsMobileSize } from '../../utils/browser-size';
+import { AdminRoute, ConfigRoute } from '../../model/route';
+import { useIsAuthEnabled, useIsExplorerEnabled } from '../../context/Config';
+import { GlobalProject, useHasPartialPermission } from '../../context/Authorization';
+import ObserveLabel from '../logo/ObserveLabel';
+import { BannerInfo } from '../BannerInfo';
+import { ToolMenu } from './ToolMenu';
+import { AccountMenu } from './AccountMenu';
+import { ThemeSwitch } from './ThemeSwitch';
+import { SearchBar } from './SearchBar/SearchBar';
+import BrandLogo from '../logo/BrandLogo';
+import { AppDrawer } from './AppDrawer';
+import { useCookies } from 'react-cookie';
+import { activeOrganization } from '../../constants/auth-token';
 
 import { GlobalProject, useHasPartialPermission } from '../../context/Authorization';
 import { useIsAuthEnabled, useIsExplorerEnabled, useLogo } from '../../context/Config';
@@ -58,6 +66,7 @@ export default function Header(): ReactElement {
   const isMobileSize = useIsMobileSize();
   const isAuthEnabled = useIsAuthEnabled();
   const IsExplorerEnabled = useIsExplorerEnabled();
+  const [cookies] = useCookies([activeOrganization]);
 
   const hasPartialPermission = useHasPartialPermission(['read'], GlobalProject, [
     'GlobalDatasource',
@@ -74,7 +83,7 @@ export default function Header(): ReactElement {
         sx={{
           backgroundColor: (theme) => theme.palette.designSystem.blue[700],
           '&': {
-            minHeight: '40px',
+            minHeight: '50px',
             paddingLeft: 0,
             paddingRight: 0.75,
           },
@@ -87,6 +96,8 @@ export default function Header(): ReactElement {
             alignItems: 'center',
             width: '100%',
             flexShrink: isMobileSize ? 2 : 1,
+            pl: isLaptopSize ? 2 : 0,
+            gap: 1,
           }}
         >
           <Button
@@ -94,55 +105,12 @@ export default function Header(): ReactElement {
             to="/"
             sx={{
               padding: 0,
+              minWidth: 30,
             }}
           >
-            <NavbarLogo isLaptopSize={isLaptopSize} />
+            <BrandLogo height={30} width="auto" />
           </Button>
-          <Divider
-            orientation="vertical"
-            flexItem
-            sx={{ borderRightColor: 'rgba(255,255,255,0.2)', marginRight: 0.5 }}
-          />
-          {!isMobileSize ? (
-            <>
-              {hasPartialPermission && (
-                <Button
-                  aria-label="Administration"
-                  aria-controls="menu-admin-appbar"
-                  aria-haspopup="true"
-                  color="inherit"
-                  component={RouterLink}
-                  to={AdminRoute}
-                >
-                  <ShieldStar sx={{ marginRight: 0.5 }} /> Admin
-                </Button>
-              )}
-              <Button
-                aria-label="Config"
-                aria-controls="menu-config-appbar"
-                aria-haspopup="true"
-                color="inherit"
-                component={RouterLink}
-                to={ConfigRoute}
-              >
-                <Cog sx={{ marginRight: 0.5 }} /> Config
-              </Button>
-              {IsExplorerEnabled && (
-                <Button
-                  aria-label="Explore"
-                  aria-controls="menu-config-appbar"
-                  aria-haspopup="true"
-                  color="inherit"
-                  component={RouterLink}
-                  to="/explore"
-                >
-                  <Compass sx={{ marginRight: 0.5 }} /> Explore
-                </Button>
-              )}
-            </>
-          ) : (
-            <ToolMenu />
-          )}
+          {isLaptopSize && <ObserveLabel />}
         </Box>
         <SearchBar />
         <Box
@@ -151,8 +119,11 @@ export default function Header(): ReactElement {
             flexShrink: isMobileSize ? 2 : 1,
             display: 'flex',
             justifyContent: 'end',
+            alignItems: 'center',
+            gap: 1,
           }}
         >
+          {isAuthEnabled && <AppDrawer activeOrganization={cookies[activeOrganization]} />}
           {isAuthEnabled ? <AccountMenu /> : <ThemeSwitch isAuthEnabled={false} />}
         </Box>
       </Toolbar>

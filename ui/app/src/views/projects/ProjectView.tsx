@@ -11,21 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { useNavigate, useParams } from 'react-router-dom';
 import { Box, Stack, CircularProgress } from '@mui/material';
-import type { ProjectResource } from '@perses-dev/client';
-import { getResourceDisplayName, useSnackbar } from '@perses-dev/components';
+import React, { ReactElement, useState } from 'react';
 import DeleteOutline from 'mdi-material-ui/DeleteOutline';
 import PencilIcon from 'mdi-material-ui/Pencil';
-import type { ReactElement } from 'react';
-import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-
+import { useSnackbar } from '@perses-dev/components';
+import { ProjectResource } from '@perses-dev/client';
+import { DeleteResourceDialog, RenameResourceDialog } from '../../components/dialogs';
 import ProjectBreadcrumbs from '../../components/breadcrumbs/ProjectBreadcrumbs';
 import { CRUDButton } from '../../components/CRUDButton/CRUDButton';
-import { DeleteResourceDialog, RenameResourceDialog } from '../../components/dialogs';
-import PageHeader from '../../components/page-header/PageHeader';
-import { useDeleteProjectMutation, useProject, useUpdateProjectMutation } from '../../model/project-client';
 import { useIsMobileSize } from '../../utils/browser-size';
+import { useDeleteProjectMutation, useProject, useUpdateProjectMutation } from '../../model/project-client';
 import { ProjectTabs } from './ProjectTabs';
 
 function ProjectView(): ReactElement {
@@ -34,7 +31,7 @@ function ProjectView(): ReactElement {
     throw new Error('Unable to get the project name');
   }
 
-  const { data: project, isPending } = useProject(projectName);
+  const { data: project, isLoading } = useProject(projectName);
   const navigate = useNavigate();
   const isMobileSize = useIsMobileSize();
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
@@ -57,7 +54,7 @@ function ProjectView(): ReactElement {
           exceptionSnackbar(err);
           throw err;
         },
-      },
+      }
     );
   }
 
@@ -74,11 +71,11 @@ function ProjectView(): ReactElement {
           exceptionSnackbar(err);
           throw err;
         },
-      },
+      }
     );
   }
 
-  if (isPending || project === undefined) {
+  if (isLoading || project === undefined) {
     return (
       <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
         <CircularProgress />
@@ -88,33 +85,32 @@ function ProjectView(): ReactElement {
 
   return (
     <Stack sx={{ width: '100%', overflowX: 'hidden' }} m={isMobileSize ? 1 : 2} mt={1.5} gap={2.5}>
-      <PageHeader
-        breadcrumb={<ProjectBreadcrumbs project={project} />}
-        title={getResourceDisplayName(project)}
-        actions={
-          <>
-            <CRUDButton
-              action="update"
-              scope="Project"
-              project={projectName}
-              variant="contained"
-              onClick={() => setIsRenameProjectDialogOpen(true)}
-            >
-              {isMobileSize ? <PencilIcon /> : 'Rename project'}
-            </CRUDButton>
-            <CRUDButton
-              action="delete"
-              scope="Project"
-              project={projectName}
-              variant="outlined"
-              color="error"
-              onClick={() => setIsDeleteProjectDialogOpen(true)}
-            >
-              {isMobileSize ? <DeleteOutline /> : 'Delete project'}
-            </CRUDButton>
-          </>
-        }
-      />
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5}>
+        <Box sx={{ minWidth: 0 }}>
+          <ProjectBreadcrumbs project={project} />
+        </Box>
+        <Stack direction="row" gap={1} sx={{ flexShrink: 0 }}>
+          <CRUDButton
+            action="update"
+            scope="Project"
+            project={projectName}
+            variant="contained"
+            onClick={() => setIsRenameProjectDialogOpen(true)}
+          >
+            {isMobileSize ? <PencilIcon /> : 'Rename project'}
+          </CRUDButton>
+          <CRUDButton
+            action="delete"
+            scope="Project"
+            project={projectName}
+            variant="outlined"
+            color="error"
+            onClick={() => setIsDeleteProjectDialogOpen(true)}
+          >
+            {isMobileSize ? <DeleteOutline /> : 'Delete project'}
+          </CRUDButton>
+        </Stack>
+      </Stack>
       <Box
         sx={{
           display: 'grid',

@@ -12,13 +12,10 @@
 // limitations under the License.
 
 import { Box, Chip, Tooltip } from '@mui/material';
-import type { GridColDef, GridFilterItem, GridFilterOperator } from '@mui/x-data-grid';
-import { GridFilterInputValue } from '@mui/x-data-grid';
-import type { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
-import type { DispatchWithPromise } from '@perses-dev/components';
-
-import { formatAbsoluteTime, formatRelativeTime } from '../utils/dashboardTableUtils';
-import type { DataGridStorageKey } from './datagrid';
+import { GridColDef, GridFilterInputValue, GridFilterItem, GridFilterOperator } from '@mui/x-data-grid';
+import { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
+import { DispatchWithPromise } from '@perses-dev/components';
+import { formatAbsoluteTime, formatRelativeTime } from '../utils/time';
 
 export const PROJECT_COL_DEF: GridColDef = {
   field: 'project',
@@ -189,8 +186,6 @@ export const TAGS_COL_DEF: GridColDef = {
 export interface ListProperties {
   hideToolbar?: boolean;
   initialState?: GridInitialStateCommunity;
-  // Identifies the list to save its settings in the local storage, see usePersistedDataGridState.
-  storageKey?: DataGridStorageKey;
   isLoading?: boolean;
 }
 

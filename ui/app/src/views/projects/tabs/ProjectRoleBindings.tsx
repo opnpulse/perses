@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { RoleBinding, RoleBindingResource } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { RoleBinding, RoleBindingResource } from '@perses-dev/client';
 import { RoleBindingList } from '../../../components/rolebindings/RoleBindingList';
 import {
   useDeleteRoleBindingMutation,
@@ -33,7 +31,7 @@ interface ProjectRoleBindingsProps {
 export function ProjectRoleBindings(props: ProjectRoleBindingsProps): ReactElement {
   const { projectName, id } = props;
 
-  const { data, isPending } = useRoleBindingList(projectName);
+  const { data, isLoading } = useRoleBindingList(projectName);
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createRoleBindingMutation = useCreateRoleBindingMutation(projectName);
@@ -55,7 +53,7 @@ export function ProjectRoleBindings(props: ProjectRoleBindingsProps): ReactEleme
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, createRoleBindingMutation]
   );
 
   const handleRoleBindingUpdate = useCallback(
@@ -73,7 +71,7 @@ export function ProjectRoleBindings(props: ProjectRoleBindingsProps): ReactEleme
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, updateRoleBindingMutation]
   );
 
   const handleRoleBindingDelete = useCallback(
@@ -91,18 +89,17 @@ export function ProjectRoleBindings(props: ProjectRoleBindingsProps): ReactEleme
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, deleteRoleBindingMutation]
   );
 
   return (
     <Card id={id}>
       <RoleBindingList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleRoleBindingCreate}
         onUpdate={handleRoleBindingUpdate}
         onDelete={handleRoleBindingDelete}
-        storageKey="RoleBinding"
         initialState={{
           columns: {
             columnVisibilityModel: {

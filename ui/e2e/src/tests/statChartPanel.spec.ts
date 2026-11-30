@@ -12,17 +12,13 @@
 // limitations under the License.
 
 import { mockTimeSeriesResponseWithStableValue } from '@perses-dev/internal-utils';
-
 import { test } from '../fixtures/dashboardTest';
-import type { MockQueryRangeConfig } from '../pages';
+import { DashboardPage } from '../pages';
 import { waitForStableCanvas } from '../utils';
-
-const MOCK_NOW = 1674779813307;
 
 test.use({
   dashboardName: 'StatChartPanel',
-  mockNow: MOCK_NOW,
-  mockQueryRangeRequests: getStatChartQueryRangeMocks(MOCK_NOW),
+  mockNow: 1674779813307,
 });
 
 test.describe('Dashboard: Stat Chart Panel', () => {
@@ -32,7 +28,8 @@ test.describe('Dashboard: Stat Chart Panel', () => {
     'Multi-Series Stat with Sparkline',
     'Multi-Series Stat without Sparkline',
   ].forEach((panelName) => {
-    test(`displays ${panelName} as expected`, async ({ dashboardPage }) => {
+    test(`displays ${panelName} as expected`, async ({ dashboardPage, mockNow }) => {
+      await mockStatChartQueryRangeRequest(dashboardPage, mockNow);
       await dashboardPage.forEachTheme(async () => {
         const panel = dashboardPage.getPanelByName(panelName);
         await panel.isLoaded();
@@ -40,7 +37,8 @@ test.describe('Dashboard: Stat Chart Panel', () => {
     });
   });
 
-  test('should be able to add and edit threshold', async ({ page, dashboardPage }) => {
+  test('should be able to add and edit threshold', async ({ page, dashboardPage, mockNow }) => {
+    await mockStatChartQueryRangeRequest(dashboardPage, mockNow);
     await dashboardPage.startEditing();
     await dashboardPage.editPanel('Single Stat with Sparkline', async (panelEditor) => {
       await panelEditor.selectTab('Settings');
@@ -60,9 +58,9 @@ test.describe('Dashboard: Stat Chart Panel', () => {
   });
 });
 
-function getStatChartQueryRangeMocks(mockNow: number): MockQueryRangeConfig {
+async function mockStatChartQueryRangeRequest(page: DashboardPage, mockNow: number): Promise<void> {
   // Mock data response, so we can make assertions on consistent response data.
-  return {
+  await page.mockQueryRangeRequests({
     queries: [
       {
         query:
@@ -115,7 +113,7 @@ function getStatChartQueryRangeMocks(mockNow: number): MockQueryRangeConfig {
               ],
               startTimeMs: mockNow - 6 * 60 * 60 * 1000,
               endTimeMs: mockNow,
-            }),
+            })
           ),
         },
       },
@@ -136,10 +134,10 @@ function getStatChartQueryRangeMocks(mockNow: number): MockQueryRangeConfig {
               ],
               startTimeMs: mockNow - 6 * 60 * 60 * 1000,
               endTimeMs: mockNow,
-            }),
+            })
           ),
         },
       },
     ],
-  };
+  });
 }

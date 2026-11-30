@@ -11,17 +11,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DashboardResource, ProjectResource, StatusError } from '@perses-dev/client';
-import { fetchJson } from '@perses-dev/client';
-import type { UseMutationResult, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  UseMutationResult,
+  useQuery,
+  useQueryClient,
+  UseQueryOptions,
+  UseQueryResult,
+} from '@tanstack/react-query';
 import { useMemo } from 'react';
-
-import { resource as dashboardResource, useDashboardList } from './dashboard-client';
-import { resource as datasourceResource } from './datasource-client';
-import { HTTPHeader, HTTPMethodDELETE, HTTPMethodGET, HTTPMethodPOST, HTTPMethodPUT } from './http';
-import buildQueryKey from './querykey-builder';
+import { DashboardResource, fetchJson, ProjectResource, StatusError } from '@perses-dev/client';
 import buildURL from './url-builder';
+import { HTTPHeader, HTTPMethodDELETE, HTTPMethodGET, HTTPMethodPOST, HTTPMethodPUT } from './http';
+import { resource as dashboardResource, useDashboardList } from './dashboard-client';
+import { resource as variableResource } from './variable-client';
+import { resource as datasourceResource } from './datasource-client';
+import buildQueryKey from './querykey-builder';
 import { userKey } from './user-client';
 import { useActiveUser } from './auth/auth-client';
 
@@ -91,7 +96,7 @@ export function useProject(name: string): UseQueryResult<ProjectResource, Status
   const owner = useActiveUser();
 
   return useQuery<ProjectResource, StatusError>({
-    queryKey: [resource, name],
+    queryKey: [resource, name, owner],
     queryFn: () => {
       return getProject(owner, name);
     },
@@ -108,7 +113,7 @@ export function useProjectList(options?: ProjectListOptions): UseQueryResult<Pro
   const owner = useActiveUser();
 
   return useQuery<ProjectResource[], StatusError>({
-    queryKey,
+    queryKey: [...queryKey, owner],
     queryFn: () => getProjects(owner),
     ...options,
   });
@@ -198,9 +203,12 @@ export function useDeleteProjectMutation(): UseMutationResult<ProjectResource, S
 
 /**
  * Used to merge the results of multiple queries.
- * It is returning the first result being pending or in error. Otherwise, it returns the first result.
+ * It is returning the first result being loading or in error. Otherwise, it returns the first result.
  *
- * Pending queries have no data yet, including disabled queries waiting for a dependency.
+ * It's based on the following statement found in tanstack/query documentation
+ * https://tanstack.com/query/v4/docs/framework/react/guides/queries#query-basics
+ * " For most queries, it's usually sufficient to check for the isLoading state, then the isError state, then finally,
+ *   assume that the data is available and render the successful state. "
  *
  * The first + others params is just a trick to ensure that we have at least one query result to process.
  * Consider it as a list with at least one element.
@@ -209,7 +217,7 @@ export function useDeleteProjectMutation(): UseMutationResult<ProjectResource, S
  */
 function mergeQueryResults(first: UseQueryResult, ...others: UseQueryResult[]): UseQueryResult {
   for (const result of [first, ...others]) {
-    if (result.isPending || result.isError) {
+    if (result.isLoading || result.isError) {
       return result;
     }
   }
@@ -217,7 +225,6 @@ function mergeQueryResults(first: UseQueryResult, ...others: UseQueryResult[]): 
 }
 
 export function useProjectsWithDashboards(): UseQueryResult<ProjectWithDashboards[], StatusError> {
-  const owner = useActiveUser();
   const projectsQueryResult = useProjectList();
   const dashboardsQueryResult = useDashboardList({ project: undefined, metadataOnly: true });
 

@@ -12,18 +12,16 @@
 // limitations under the License.
 
 import { Button, Container, Divider, Stack, Typography } from '@mui/material';
-import type { DashboardResource } from '@perses-dev/client';
-import { JSONEditor } from '@perses-dev/components';
 import AutoFix from 'mdi-material-ui/AutoFix';
 import Upload from 'mdi-material-ui/Upload';
-import type { ChangeEvent, ReactElement } from 'react';
-import { useState } from 'react';
-import { StringParam, useQueryParam } from 'use-query-params';
-
+import { ChangeEvent, ReactElement, useState } from 'react';
+import { JSONEditor } from '@perses-dev/components';
+import { DashboardResource } from '@perses-dev/client';
 import { useIsMobileSize } from '../../utils/browser-size';
-import { getDashboardType } from './dashboard-type';
 import GrafanaFlow from './GrafanaFlow';
 import PersesFlow from './PersesFlow';
+
+type DashboardType = 'grafana' | 'perses';
 
 type Dashboard = GrafanaDashboard | PersesDashboard | undefined;
 
@@ -39,10 +37,15 @@ interface PersesDashboard {
 
 function ImportView(): ReactElement {
   const [dashboard, setDashboard] = useState<Dashboard>();
-  // Project selected by default in the import step, e.g. when the import is started from a project page.
-  const [projectParam] = useQueryParam('project', StringParam);
-  const defaultProject = projectParam ?? undefined;
   const isMobileSize = useIsMobileSize();
+
+  const getDashboardType = (dashboard: Record<string, unknown>): DashboardType | undefined => {
+    if ('kind' in dashboard) {
+      return 'perses';
+    }
+
+    return 'grafana';
+  };
 
   const fileUploadOnChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const files = event.target.files;
@@ -58,10 +61,13 @@ function ImportView(): ReactElement {
   const completeDashboard = (dashboard: string | undefined): void => {
     try {
       const json = JSON.parse(dashboard ?? '{}');
-      setDashboard({
-        kind: getDashboardType(json),
-        data: json,
-      });
+      const type = getDashboardType(json);
+      if (type !== undefined) {
+        setDashboard({
+          kind: type,
+          data: json,
+        });
+      }
     } catch (_) {
       setDashboard(undefined);
     }
@@ -90,12 +96,8 @@ function ImportView(): ReactElement {
           width="100%"
           placeholder="Paste your Dashboard JSON here..."
         />
-        {dashboard !== undefined && dashboard.kind === 'grafana' && (
-          <GrafanaFlow dashboard={dashboard?.data} defaultProject={defaultProject} />
-        )}
-        {dashboard !== undefined && dashboard.kind === 'perses' && (
-          <PersesFlow dashboard={dashboard?.data} defaultProject={defaultProject} />
-        )}
+        {dashboard !== undefined && dashboard.kind === 'grafana' && <GrafanaFlow dashboard={dashboard?.data} />}
+        {dashboard !== undefined && dashboard.kind === 'perses' && <PersesFlow dashboard={dashboard?.data} />}
       </Stack>
     </Container>
   );

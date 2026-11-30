@@ -11,12 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Theme } from '@mui/material';
-import { Box, CircularProgress, Link } from '@mui/material';
-import type { SxProps } from '@mui/system/styleFunctionSx/styleFunctionSx';
+import { Box, CircularProgress, Link, Theme } from '@mui/material';
+import { SxProps } from '@mui/system/styleFunctionSx/styleFunctionSx';
 import Github from 'mdi-material-ui/Github';
-import type { ReactElement } from 'react';
-
+import { ReactElement } from 'react';
 import { useHealth } from '../model/health-client';
 
 const style: SxProps<Theme> = {
@@ -65,7 +63,7 @@ function VersionInfo({
 }
 
 export default function Footer(): ReactElement {
-  const { data, isPending } = useHealth();
+  const { data, isLoading } = useHealth();
 
   return (
     <Box component="footer" sx={style}>
@@ -80,7 +78,7 @@ export default function Footer(): ReactElement {
           </a>
         </li>
         <li>
-          <VersionInfo isLoading={isPending} data={data} />
+          <VersionInfo isLoading={isLoading} data={data} />
         </li>
       </ul>
     </Box>

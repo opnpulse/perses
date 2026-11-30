@@ -143,8 +143,20 @@ func (s *service) update(entity *v1.Dashboard, parameters apiInterface.Parameter
 	return entity, nil
 }
 
-func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
-	return s.dao.Delete(parameters.ProjectID, parameters.FolderID, parameters.Name)
+func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
+	if err := s.dao.Delete(parameters.ProjectID, parameters.FolderID, parameters.Name); err != nil {
+		return err
+	}
+	// Remove the dashboard from the index
+	s.index.Delete(v1.KindDashboard, &v1.ProjectMetadata{
+		Metadata: v1.Metadata{
+			Name: parameters.Name,
+		},
+		ProjectMetadataWrapper: v1.ProjectMetadataWrapper{
+			Project: parameters.Project,
+		},
+	})
+	return nil
 }
 
 func (s *service) Get(parameters apiInterface.Parameters) (*v1.Dashboard, error) {
@@ -182,7 +194,7 @@ func (s *service) Validate(entity *v1.Dashboard) error {
 	//	return apiInterface.HandleError(globalVarsErr)
 	//}
 
-	if err := validate.DashboardSpecWithVars(entity.Spec, s.sch, projectVars, nil); err != nil {
+	if err := validate.DashboardSpecWithVars(entity.Spec, s.sch, &s.proxyCfg, projectVars, nil); err != nil {
 		return apiInterface.HandleBadRequestError(err.Error())
 	}
 	if err := validate.DashboardWithCustomRules(entity, s.customRules); err != nil {

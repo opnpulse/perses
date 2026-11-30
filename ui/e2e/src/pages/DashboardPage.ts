@@ -11,19 +11,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Locator, Page } from '@playwright/test';
-import { expect } from '@playwright/test';
-
-import { Panel } from './Panel';
+import { expect, Locator, Page } from '@playwright/test';
 import { PanelEditor } from './PanelEditor';
-import { PanelGroup } from './PanelGroup';
 import { VariableEditor } from './VariableEditor';
+import { PanelGroup } from './PanelGroup';
+import { Panel } from './Panel';
 
 type PanelGroupConfig = {
   name: string;
 };
 
-export type MockQueryRangeQueryConfig = {
+type MockQueryRangeQueryConfig = {
   query: string;
   response: {
     status?: 200;
@@ -31,7 +29,7 @@ export type MockQueryRangeQueryConfig = {
   };
 };
 
-export type MockQueryRangeConfig = {
+type MockQueryRangeConfig = {
   queries: MockQueryRangeQueryConfig[];
 };
 
@@ -262,12 +260,6 @@ export class DashboardPage {
     return this.getPanelByName(panelNameOrPanel);
   }
 
-  /** Get mounted grid items, including items whose offscreen panel content is virtualized. */
-  getGridItems(): Locator {
-    return this.panelGroups.locator('[data-grid-id]');
-  }
-
-  /** Get rendered panel content; offscreen panels may be unmounted. */
   getPanels(group?: PanelGroup): Locator {
     const parent = group ? group.container : this.page;
 
@@ -318,7 +310,7 @@ export class DashboardPage {
    */
   async editPanel(
     panelNameOrPanel: PanelNameOrPanel,
-    callback: (panelEditor: PanelEditor) => Promise<void>,
+    callback: (panelEditor: PanelEditor) => Promise<void>
   ): Promise<void> {
     const panel = this.getPanelByNameOrSelf(panelNameOrPanel);
 
@@ -381,11 +373,6 @@ export class DashboardPage {
   /**
    * Mock responses from '/api/v1/query_range' by the query parameter in the
    * request. Useful for stabilizing charts when taking screenshots.
-   *
-   * Panels send their queries as soon as the dashboard loads, so calling this
-   * method once the dashboard is open can miss them. To mock the queries of
-   * the dashboard under test, use the `mockQueryRangeRequests` option of the
-   * `dashboardTest` fixture instead.
    */
   async mockQueryRangeRequests({ queries }: MockQueryRangeConfig): Promise<void> {
     // Mock data response, so we can make assertions on consistent response data.

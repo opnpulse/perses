@@ -11,9 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useMemo } from 'react';
 import { z } from 'zod';
-
+import { useMemo } from 'react';
 import { useProjectList } from '../model/project-client';
 import { generateMetadataName } from '../utils/metadata';
 
@@ -28,18 +27,17 @@ export const createProjectDialogValidationSchema = z.object({
 export type CreateProjectValidationType = z.infer<typeof createProjectDialogValidationSchema>;
 
 // Validate project name and check if it doesn't already exist
-export function useProjectValidationSchema(): typeof createProjectDialogValidationSchema {
+export function useProjectValidationSchema(): z.Schema {
   const projects = useProjectList();
 
   return useMemo(() => {
-    return createProjectDialogValidationSchema.superRefine((schema, ctx) => {
-      if ((projects.data ?? []).some((project) => project.metadata.name === generateMetadataName(schema.projectName))) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `Project name '${schema.projectName}' already exists!`,
-          path: ['projectName'],
-        });
-      }
-    });
+    return createProjectDialogValidationSchema.refine(
+      (schema) => {
+        return !(projects.data ?? []).some(
+          (project) => project.metadata.name === generateMetadataName(schema.projectName)
+        );
+      },
+      (schema) => ({ message: `Project name '${schema.projectName}' already exists!`, path: ['projectName'] })
+    );
   }, [projects.data]);
 }

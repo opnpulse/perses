@@ -11,13 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { IconButton, ListItemIcon, MenuItem, Tooltip } from '@mui/material';
 import { useSnackbar } from '@perses-dev/components';
-import Brightness4 from 'mdi-material-ui/Brightness4';
 import Brightness5 from 'mdi-material-ui/Brightness5';
-import type { ReactElement } from 'react';
-import React from 'react';
-
+import Brightness4 from 'mdi-material-ui/Brightness4';
+import { IconButton, ListItemIcon, MenuItem, Tooltip } from '@mui/material';
+import React, { ReactElement } from 'react';
 import { useDarkMode } from '../../context/DarkMode';
 
 export function ThemeSwitch(props: { isAuthEnabled: boolean }): ReactElement {
@@ -43,7 +41,11 @@ export function ThemeSwitch(props: { isAuthEnabled: boolean }): ReactElement {
   }
   return (
     <Tooltip title="Switch Theme">
-      <IconButton onClick={handleDarkModeChange} aria-label="Theme" style={{ color: 'white' }}>
+      <IconButton
+        onClick={handleDarkModeChange}
+        aria-label="Theme"
+        sx={{ color: 'text.secondary', '& .MuiSvgIcon-root': { fontSize: 26 } }}
+      >
         {swapIcon()}
       </IconButton>
     </Tooltip>

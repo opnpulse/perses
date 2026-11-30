@@ -91,7 +91,6 @@ type DAO struct {
 func (d *DAO) GetAccessTokenBySHA(sha string) ([]modelV1.AccessToken, error) {
 	//TODO implement me
 	panic("implement me")
-	return nil, nil
 }
 
 func (d *DAO) GetById(kind modelV1.Kind, id int64, entity modelAPI.Entity) error {
@@ -159,6 +158,40 @@ func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI
 	// it will be returned if you are looking for "Foo", "FoO" etc.
 	if entity.GetMetadata().GetName() != metadata.GetName() {
 		return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
+	}
+	return nil
+}
+
+func (d *DAO) StreamRaw(query databaseModel.Query, ch chan<- json.RawMessage) error {
+	defer close(ch)
+	folder, prefix, isExist, err := d.buildQuery(query)
+	if err != nil {
+		return fmt.Errorf("unable to build the query: %s", err)
+	}
+	if !isExist {
+		// There is nothing to send to the channel, so we can just stop here and return nil.
+		return nil
+	}
+	var files []string
+	if files, err = d.visit(folder, prefix); err != nil {
+		return fmt.Errorf("unable to visit files: %s", err)
+	}
+	if len(files) <= 0 {
+		// in case the result is empty, we can just stop here and return nil.
+		return nil
+	}
+	for _, file := range files {
+		// now read all files and send them to the channel.
+		data, readErr := readFile(file)
+		if readErr != nil {
+			return fmt.Errorf("unable to read file %s: %s", file, readErr)
+		}
+
+		jsonData, jsonErr := d.yamlToJSON(file, data)
+		if jsonErr != nil {
+			return fmt.Errorf("unable to convert YAML to JSON for file %s: %s", file, jsonErr)
+		}
+		ch <- jsonData
 	}
 	return nil
 }

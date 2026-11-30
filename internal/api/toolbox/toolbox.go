@@ -19,8 +19,7 @@ import (
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/internal/api/authorization"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiInterface "github.com/perses/perses/internal/api/interface"
@@ -302,7 +301,7 @@ func (t *toolbox[T, K, V]) validateMetadataVersusParameter(ctx *echo.Context, pa
 	return nil
 }
 
-func (t *toolbox[T, K, V]) getUserIDAndType(ctx echo.Context) (int64, string, error) {
+func (t *toolbox[T, K, V]) getUserIDAndType(ctx *echo.Context) (int64, string, error) {
 	owner, ok := ctx.Get("owner").(*v1.User)
 	if ok {
 		userID, userType, err := t.dao.GetIDAndType(v1.NewMetadata(owner.Metadata.Name))
@@ -365,7 +364,7 @@ func (t *toolbox[T, K, V]) getUserIDAndType(ctx echo.Context) (int64, string, er
 	return userID, userType, nil
 }
 
-func (t *toolbox[T, K, V]) getOwnerID(ctx echo.Context) (int64, error) {
+func (t *toolbox[T, K, V]) getOwnerID(ctx *echo.Context) (int64, error) {
 	_, _, err := t.getUserIDAndType(ctx)
 	if err != nil {
 		return 0, err
@@ -374,7 +373,7 @@ func (t *toolbox[T, K, V]) getOwnerID(ctx echo.Context) (int64, error) {
 	return 0, nil
 }
 
-func (t *toolbox[T, K, V]) setValuesToEntity(ctx echo.Context, parameters *apiInterface.Parameters, entity T) error {
+func (t *toolbox[T, K, V]) setValuesToEntity(ctx *echo.Context, parameters *apiInterface.Parameters, entity T) error {
 	if entity.GetKind() != string(v1.KindUser) {
 		userID, _, err := t.getUserIDAndType(ctx)
 		if err != nil {
@@ -414,7 +413,7 @@ func (t *toolbox[T, K, V]) setValuesToEntity(ctx echo.Context, parameters *apiIn
 	return nil
 }
 
-func (t *toolbox[T, K, V]) setValuesToParameters(ctx echo.Context, parameters *apiInterface.Parameters) error {
+func (t *toolbox[T, K, V]) setValuesToParameters(ctx *echo.Context, parameters *apiInterface.Parameters) error {
 	userID, _, err := t.getUserIDAndType(ctx)
 	if err != nil {
 		return err

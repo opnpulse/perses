@@ -11,11 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { SecretResource, StatusError } from '@perses-dev/client';
-import { fetchJson } from '@perses-dev/client';
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
+import { useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from '@tanstack/react-query';
+import { fetchJson, SecretResource, StatusError } from '@perses-dev/client';
+import buildURL from './url-builder';
 import { HTTPHeader, HTTPMethodDELETE, HTTPMethodGET, HTTPMethodPOST, HTTPMethodPUT } from './http';
 import { buildQueryKey } from './querykey-builder';
 import { useActiveUser } from './auth/auth-client';
@@ -77,7 +75,7 @@ export function useSecret(name: string, project: string): UseQueryResult<SecretR
   const owner = useActiveUser();
 
   return useQuery<SecretResource, StatusError>({
-    queryKey: buildQueryKey({ resource, name, parent: project }),
+    queryKey: [...buildQueryKey({ resource, name, parent: project }), owner],
     queryFn: () => {
       return getSecret(owner, name, project);
     },
@@ -93,7 +91,7 @@ export function useSecretList(project?: string): UseQueryResult<SecretResource[]
   const owner = useActiveUser();
 
   return useQuery<SecretResource[], StatusError>({
-    queryKey: buildQueryKey({ resource, parent: project }),
+    queryKey: [...buildQueryKey({ resource, parent: project }), owner],
     queryFn: () => {
       return getSecrets(owner, project);
     },
@@ -109,7 +107,7 @@ export function useSecretList(project?: string): UseQueryResult<SecretResource[]
  * @param project
  */
 export function useCreateSecretMutation(
-  project: string,
+  project: string
 ): UseMutationResult<SecretResource, StatusError, SecretResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });
@@ -135,7 +133,7 @@ export function useCreateSecretMutation(
  * @param project
  */
 export function useUpdateSecretMutation(
-  project: string,
+  project: string
 ): UseMutationResult<SecretResource, StatusError, SecretResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });
@@ -164,7 +162,7 @@ export function useUpdateSecretMutation(
  * @param project
  */
 export function useDeleteSecretMutation(
-  project: string,
+  project: string
 ): UseMutationResult<SecretResource, StatusError, SecretResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });

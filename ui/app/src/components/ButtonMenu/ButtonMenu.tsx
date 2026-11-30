@@ -12,12 +12,11 @@
 // limitations under the License.
 
 import { Button, ButtonGroup, ClickAwayListener, Grow, MenuList, Paper, Popper } from '@mui/material';
+import { useState, useRef, ReactElement } from 'react';
 import MenuDown from 'mdi-material-ui/MenuDown';
-import type { ReactElement } from 'react';
-import { useState } from 'react';
 
 export interface ButtonMenuProps {
-  children: ReactElement[];
+  children: JSX.Element[];
 }
 
 /**
@@ -28,7 +27,7 @@ const ButtonMenu = ({ children }: ButtonMenuProps): ReactElement => {
   const primary = children[0];
   const menuEntries = children.slice(1);
   const [open, setOpen] = useState(false);
-  const [anchorElement, setAnchorElement] = useState<HTMLDivElement | null>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   const handleToggle = (): void => {
     setOpen((prevOpen) => !prevOpen);
@@ -36,7 +35,7 @@ const ButtonMenu = ({ children }: ButtonMenuProps): ReactElement => {
 
   return (
     <>
-      <ButtonGroup variant="contained" ref={setAnchorElement} aria-label="split button">
+      <ButtonGroup variant="contained" ref={anchorRef} aria-label="split button">
         {primary}
         <Button size="small" aria-expanded={open ? 'true' : undefined} aria-haspopup="menu" onClick={handleToggle}>
           <MenuDown />
@@ -47,7 +46,7 @@ const ButtonMenu = ({ children }: ButtonMenuProps): ReactElement => {
           zIndex: 1,
         }}
         open={open}
-        anchorEl={anchorElement}
+        anchorEl={anchorRef.current}
         transition
         disablePortal
       >

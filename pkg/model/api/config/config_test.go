@@ -312,10 +312,8 @@ func TestUnmarshalJSONConfig(t *testing.T) {
   },
   "plugin": {
     "path": "plugins",
-    "archive_paths": [
-      "plugins-archive"
-    ]
-  },
+    "archive_path": "plugins-archive"
+	},
   "provisioning": {
     "folders": [
       "dev/data"
@@ -407,8 +405,8 @@ func TestUnmarshalJSONConfig(t *testing.T) {
 					},
 				},
 				Plugin: Plugin{
-					Path:         "plugins",
-					ArchivePaths: []string{"plugins-archive"},
+					Path:        "plugins",
+					ArchivePath: "plugins-archive",
 				},
 				Provisioning: ProvisioningConfig{
 					Folders: []string{
@@ -506,8 +504,7 @@ ephemeral_dashboard:
 
 plugin:
   path: "custom/plugins"
-  archive_paths:
-    - "custom/plugins/archive"
+  archive_path: "custom/plugins/archive"
 `,
 			result: Config{
 				Security: Security{

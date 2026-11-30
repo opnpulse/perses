@@ -14,9 +14,15 @@
 package config
 
 import (
+	"encoding/hex"
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/perses/common/config"
+	"github.com/perses/perses/pkg/model/api/v1/role"
+	"github.com/perses/perses/pkg/model/api/v1/secret"
+	"github.com/perses/spec/go/common"
 	"github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
@@ -408,4 +414,131 @@ func TestIsCORSOriginPattern(t *testing.T) {
 	assert.True(t, IsCORSOriginPattern("https://*.perses.dev"))
 	assert.True(t, IsCORSOriginPattern("https://app?.perses.dev"))
 	assert.True(t, IsCORSOriginPattern("http://localhost:*"))
+}
+
+// This test looks to ensure backwards compatibility for existing configs, checking that defining
+// the check_latest_update_interval and guest_permissions at their old locations copies them to
+// their new ones
+func TestSecurity_VerifyNative(t *testing.T) {
+	testSuite := []struct {
+		title  string
+		yamele string
+		result Config
+	}{
+		{
+			title: "perses dev config",
+			yamele: `
+security:
+  readonly: false
+  encryption_key: "=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"
+  enable_auth: true
+  authentication:
+    providers:
+      enable_native: true
+  authorization:
+    check_latest_update_interval: 10m
+    guest_permissions:
+      - actions:
+          - read
+        scopes:
+          - "*"
+      - actions:
+          - create
+        scopes:
+          - Project
+`,
+			result: Config{
+				Security: Security{
+					Readonly: false,
+					Cookie: Cookie{
+						SameSite: SameSite(http.SameSiteLaxMode),
+						Secure:   false,
+					},
+					EncryptionKey:         secret.Hidden(hex.EncodeToString([]byte("=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"))),
+					ContentSecurityPolicy: ContentSecurityPolicy{Policy: DefaultContentSecurityPolicy},
+					EnableAuth:            true,
+					Authorization: AuthorizationConfig{
+						Provider: AuthorizationProvider{
+							Native: NativeAuthorizationProvider{
+								Enable:                    true,
+								CheckLatestUpdateInterval: common.Duration(time.Minute * 10),
+								GuestPermissions: []*role.Permission{
+									{
+										Actions: []role.Action{
+											role.ReadAction,
+										},
+										Scopes: []role.Scope{
+											role.WildcardScope,
+										},
+									},
+									{
+										Actions: []role.Action{
+											role.CreateAction,
+										},
+										Scopes: []role.Scope{
+											role.ProjectScope,
+										},
+									},
+								},
+							},
+						},
+					},
+					Authentication: AuthenticationConfig{
+						AccessTokenTTL:  common.Duration(DefaultAccessTokenTTL),
+						RefreshTokenTTL: common.Duration(DefaultRefreshTokenTTL),
+						DisableSignUp:   false,
+						Providers: AuthenticationProviders{
+							EnableNative: true,
+						},
+					},
+				},
+				Database: Database{
+					File: &File{
+						Folder:    "./local_db",
+						Extension: "yaml",
+					},
+				},
+				Frontend: Frontend{
+					ImportantDashboards: nil,
+					Information:         "",
+					AutoRefresh: AutoRefresh{
+						Options: defaultAutoRefreshOptions,
+					},
+				},
+				Plugin: Plugin{
+					Path:         "plugins",
+					ArchivePaths: []string{"plugins-archive"},
+				},
+				Provisioning: ProvisioningConfig{
+					Interval: common.Duration(defaultInterval),
+				},
+				Datasource: DatasourceConfig{
+					Proxy: DatasourceProxyConfig{
+						HTTP: HTTPProxyConfig{
+							MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
+							MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
+							DefaultTimeout:      DefaultHTTPProxyTimeout,
+							MaxTimeout:          DefaultHTTPProxyTimeout,
+						},
+					},
+				},
+				Search: Search{
+					CheckLatestUpdateInterval: common.Duration(defaultCacheInterval),
+					ExcludedChars:             nil,
+					IndexKeys:                 IndexKeys{Dashboard: []string{"metadata.name", "spec.display.name"}},
+				},
+			},
+		},
+	}
+	for _, test := range testSuite {
+		t.Run(test.title, func(t *testing.T) {
+			c := Config{}
+			assert.NoError(t, config.NewResolver[Config]().
+				SetConfigData([]byte(test.yamele)).
+				Resolve(&c).
+				Verify())
+			assert.NoError(t, c.Verify())
+			assert.Equal(t, test.result, c)
+		})
+	}
 }

@@ -52,6 +52,13 @@ func (s *service) Create(_ *echo.Context, entity *v1.User) (*v1.PublicUser, erro
 func (s *service) create(entity *v1.User) (*v1.PublicUser, error) {
 	// Update the time contains in the entity
 	entity.Metadata.CreateNow()
+	if err := entity.ValidateProviders(); err != nil {
+		return nil, fmt.Errorf("%w: %s", apiInterface.BadRequestError, err.Error())
+	}
+	// check that the password is correctly filled
+	if len(entity.Spec.NativeProvider.Password) == 0 && len(entity.Spec.NativeProvider.PasswordHash) == 0 {
+		return nil, fmt.Errorf("%w: password cannot be empty", apiInterface.BadRequestError)
+	}
 	// resolve the password: either hash a plaintext password or accept a pre-computed bcrypt hash
 	hashedPassword, err := resolvePassword(entity.Spec.NativeProvider, entity.Metadata.Name)
 	if err != nil {
@@ -64,7 +71,8 @@ func (s *service) create(entity *v1.User) (*v1.PublicUser, error) {
 		return nil, createErr
 	}
 	// Refreshing RBAC cache as the user's associated role may be updated, which can add or remove permissions.
-	//if err := s.authz.RefreshPermissions(); err != nil {
+	// Refreshing the RBAC cache is disabled in this fork.
+	//if err := s.authz.RefreshPermissionsAndRoles(); err != nil {
 	//	logrus.WithError(err).Error("failed to refresh RBAC cache")
 	//}
 	return v1.NewPublicUser(entity), nil
@@ -82,6 +90,9 @@ func (s *service) update(entity *v1.User, parameters apiInterface.Parameters) (*
 	if entity.Metadata.Name != parameters.Name {
 		logrus.Debugf("name in user '%s' and coming from the http request: '%s' doesn't match", entity.Metadata.Name, parameters.Name)
 		return nil, fmt.Errorf("%w: metadata.name and the name in the http path request doesn't match", apiInterface.BadRequestError)
+	}
+	if err := entity.ValidateProviders(); err != nil {
+		return nil, fmt.Errorf("%w: %s", apiInterface.BadRequestError, err.Error())
 	}
 	// find the previous version of the project
 	oldEntity, err := s.dao.Get(parameters.Name)

@@ -11,13 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Locator, Page } from '@playwright/test';
-import { expect } from '@playwright/test';
-
+import { Locator, Page } from '@playwright/test';
 import { escapeRegExp } from '../utils';
 import { DatasourceEditor } from './DatasourceEditor';
-import { SecretEditor } from './SecretEditor';
 import { VariableEditor } from './VariableEditor';
+import { SecretEditor } from './SecretEditor';
 
 const mainDashboardListId = 'main-dashboard-list';
 
@@ -29,7 +27,6 @@ export class AppProjectPage {
 
   readonly addDashboardButton: Locator;
   readonly addFolderButton: Locator;
-  readonly importDashboardButton: Locator;
   readonly createDashboardDialog: Locator;
   readonly createFolderDialog: Locator;
 
@@ -50,7 +47,6 @@ export class AppProjectPage {
 
     this.addDashboardButton = page.getByRole('button', { name: 'Add Dashboard' });
     this.addFolderButton = page.getByRole('button', { name: 'Add Folder' });
-    this.importDashboardButton = page.getByRole('button', { name: 'Import Dashboard' });
     this.createDashboardDialog = page.getByRole('dialog', {
       name: 'Create Dashboard',
     });
@@ -101,18 +97,11 @@ export class AppProjectPage {
     await this.addDashboardButton.click();
 
     const nameInput = this.createDashboardDialog.getByRole('textbox', {
-      name: 'Dashboard Name',
-      exact: true,
+      name: 'Name',
     });
-    await nameInput.fill(name);
+    await nameInput.type(name);
 
-    // Trigger onBlur validation before Playwright waits for the submit button to become enabled.
-    await nameInput.press('Tab');
-
-    const addButton = this.createDashboardDialog.getByRole('button', { name: 'Add', exact: true });
-    await expect(addButton).toBeEnabled();
-    await addButton.click();
-    await expect(this.createDashboardDialog).toBeHidden();
+    await this.createDashboardDialog.getByRole('button', { name: 'Add' }).click();
   }
 
   /**

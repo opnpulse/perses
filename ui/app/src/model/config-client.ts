@@ -11,16 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Permission, StatusError } from '@perses-dev/client';
-import { fetchJson } from '@perses-dev/client';
-import type { DurationString } from '@perses-dev/spec';
-import type { UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
-import type { Duration } from 'date-fns';
-
+import { useQuery, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
+import { Duration } from 'date-fns';
+import { fetchJson, Permission, StatusError } from '@perses-dev/client';
+import { DurationString } from '@perses-dev/spec';
 import buildURL from './url-builder';
 
 const resource = 'config';
+
+export interface ConfigSchemasModel {
+  panels_path: string;
+  queries_path: string;
+  datasources_path: string;
+  variables_path: string;
+  interval: string;
+}
 
 export interface DatabaseFile {
   folder: string;
@@ -85,6 +90,14 @@ export interface ProvisioningConfig {
 }
 
 export interface AuthorizationConfig {
+  /**
+   * @deprecated use provider.native.check_latest_update_interval instead
+   */
+  check_latest_update_interval: Duration;
+  /**
+   * @deprecated use provider.native.guest_permissions instead
+   */
+  guest_permissions: Permission[];
   provider: {
     native?: NativeAuthorizationProvider;
     kubernetes?: KubernetesAuthorizationProvider;
@@ -173,44 +186,26 @@ export interface TimeRangeConfig {
   options?: DurationString[];
 }
 
-export interface AutoRefreshConfig {
-  disable?: boolean;
-  options?: DurationString[];
-}
-
-export interface ImportantDashboardSelectorConfig {
+// ImportantDashboardSelector selects one dashboard, or every dashboard of the project when `dashboard` is omitted.
+export interface ImportantDashboardSelector {
   project: string;
   dashboard?: string;
 }
 
-export interface ImportantDashboardGroupConfig {
+export interface ImportantDashboardGroup {
   title?: string;
   description?: string;
-  dashboards?: ImportantDashboardSelectorConfig[];
-}
-
-export interface LogoConfig {
-  navbar_url?: string;
-  sign_in_url?: string;
+  dashboards?: ImportantDashboardSelector[];
 }
 
 export interface FrontendConfig {
   enable_keyboard_shortcuts?: boolean;
-  enable_lock_mode?: boolean;
-  important_dashboards?: ImportantDashboardGroupConfig[];
-  logo?: LogoConfig;
+  // The server sends groups; the flat list of selectors is the format of older servers.
+  important_dashboards?: Array<ImportantDashboardGroup | ImportantDashboardSelector>;
   information?: string;
   explorer: ExplorerConfig;
   time_range?: TimeRangeConfig;
-  auto_refresh?: AutoRefreshConfig;
   banner?: Banner;
-  default_user_preferences?: DefaultUserPreferences;
-}
-
-export interface DefaultUserPreferences {
-  timezone?: string;
-  rows_per_page?: number;
-  theme?: 'light' | 'dark';
 }
 
 export interface EphemeralDashboardConfig {
@@ -250,6 +245,7 @@ export interface ConfigModel {
   api_prefix?: string;
   security: SecurityConfig;
   database: Database;
+  schemas: ConfigSchemasModel;
   provisioning?: ProvisioningConfig;
   datasource: DatasourceConfig;
   variable: VariableConfig;

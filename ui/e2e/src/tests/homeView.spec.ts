@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { expect, test } from '../fixtures/persesTest';
+import { expect, test } from '@playwright/test';
 import { AppHomePage, AppProjectPage, DashboardPage } from '../pages';
 
 test.describe('homeView', () => {
@@ -29,8 +29,8 @@ test.describe('homeView', () => {
     const homePage = new AppHomePage(page);
     await homePage.goto();
 
-    const navigationPromise = page.waitForURL(new RegExp('/projects/perses/dashboards/NodeExporter', 'i'));
-    await homePage.clickImportantDashboardItem('perses', 'NodeExporter');
+    const navigationPromise = page.waitForURL(new RegExp('/projects/perses/dashboards/Demo', 'i'));
+    await homePage.clickImportantDashboardItem('perses', 'Demo');
     await navigationPromise;
   });
 

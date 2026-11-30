@@ -12,12 +12,12 @@
 // limitations under the License.
 
 import { Button, Stack, Typography } from '@mui/material';
-import type { DashboardResource } from '@perses-dev/client';
-import { getResourceDisplayName } from '@perses-dev/components';
-import Archive from 'mdi-material-ui/Archive';
 import ViewDashboardIcon from 'mdi-material-ui/ViewDashboard';
-import type { ReactElement } from 'react';
+import Archive from 'mdi-material-ui/Archive';
 import { Link as RouterLink } from 'react-router-dom';
+import { ReactElement } from 'react';
+import { getResourceDisplayName } from '@perses-dev/components';
+import { DashboardResource } from '@perses-dev/client';
 
 interface DashboardCardProps {
   dashboard: DashboardResource;
@@ -35,7 +35,7 @@ export function DashboardCard({ dashboard, hideIcon }: DashboardCardProps): Reac
       }}
       title={getResourceDisplayName(dashboard)}
       component={RouterLink}
-      to={`/projects/${dashboard.metadata.project}/dashboards/${dashboard.metadata.name}`}
+      to={`/projects/${dashboard.metadata.project}/folders/${dashboard.metadata.folderName ?? dashboard.metadata.folder}/dashboards/${dashboard.metadata.name}`}
       data-testid={`dashboard-card-${dashboard.metadata.project}-${dashboard.metadata.name}`}
     >
       <Stack

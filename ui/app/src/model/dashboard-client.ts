@@ -11,23 +11,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DashboardResource, StatusError } from '@perses-dev/client';
-import { fetchJson } from '@perses-dev/client';
-import type { DashboardSpec } from '@perses-dev/spec';
-import type { UseMutationResult, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  UseMutationResult,
+  useQuery,
+  useQueryClient,
+  UseQueryOptions,
+  UseQueryResult,
+} from '@tanstack/react-query';
 import { useMemo } from 'react';
-
-import { useImportantDashboardGroups, useShouldNormalizeResourceNames } from '../context/Config';
+import { DashboardResource, fetchJson, StatusError } from '@perses-dev/client';
 import { useNavHistory } from '../context/DashboardNavHistory';
-import type { ImportantDashboardGroupConfig } from './config-client';
+import { useImportantDashboardSelectors } from '../context/Config';
 import { HTTPHeader, HTTPMethodDELETE, HTTPMethodGET, HTTPMethodPOST, HTTPMethodPUT } from './http';
 import buildURL from './url-builder';
 import { useActiveUser } from './auth/auth-client';
 
 export const resource = 'dashboards';
-
-type DashboardOptions = Omit<UseQueryOptions<DashboardResource, StatusError>, 'queryKey' | 'queryFn'>;
 
 type DashboardListOptions = Omit<UseQueryOptions<DashboardResource[], StatusError>, 'queryKey' | 'queryFn'> & {
   project?: string;
@@ -39,7 +39,7 @@ type DashboardListOptions = Omit<UseQueryOptions<DashboardResource[], StatusErro
  * Will automatically invalidate dashboards and force the get query to be executed again.
  */
 export function useCreateDashboardMutation(
-  onSuccess?: (data: DashboardResource, variables: DashboardResource) => Promise<unknown> | unknown,
+  onSuccess?: (data: DashboardResource, variables: DashboardResource) => Promise<unknown> | unknown
 ): UseMutationResult<DashboardResource, StatusError, DashboardResource> {
   const queryClient = useQueryClient();
   const owner = useActiveUser();
@@ -68,11 +68,10 @@ export function useDashboard(
   const owner = useActiveUser();
 
   return useQuery<DashboardResource, StatusError>({
-    queryKey: [resource, project, folder, name],
+    queryKey: [resource, project, folder, name, owner],
     queryFn: () => {
       return getDashboard(owner, project, folder, name);
     },
-    ...options,
   });
 }
 
@@ -84,7 +83,7 @@ export function useDashboardList(options: DashboardListOptions): UseQueryResult<
   const owner = useActiveUser();
 
   return useQuery<DashboardResource[], StatusError>({
-    queryKey: [resource, options.project, options.metadataOnly],
+    queryKey: [resource, options.project, options.metadataOnly, owner],
     queryFn: () => {
       return getDashboards(owner, options.project, options.metadataOnly);
     },
@@ -101,7 +100,7 @@ export function useFolderBasedDashboardList(
   const owner = useActiveUser();
 
   return useQuery<DashboardResource[], StatusError>({
-    queryKey: [resource, project, folder],
+    queryKey: [resource, project, folder, owner],
     queryFn: () => {
       return getDashboardsByFolder(owner, project, folder);
     },
@@ -115,189 +114,74 @@ export interface DatedDashboards {
   date: string;
 }
 
-export interface ImportantDashboardGroupData {
-  title?: string;
-  description?: string;
-  entries: ImportantDashboardEntryData[];
-}
-
-export type ImportantDashboardEntryData =
-  | {
-      kind: 'dashboard';
-      dashboard: DashboardResource;
-    }
-  | {
-      kind: 'project';
-      project: string;
-      dashboards: DashboardResource[];
-    };
-
-function normalizeImportantDashboardName(name: string, shouldNormalizeResourceNames: boolean): string {
-  return shouldNormalizeResourceNames ? name.toLowerCase() : name;
-}
-
-function buildDashboardKey(project: string, dashboard: string, shouldNormalizeResourceNames: boolean): string {
-  return `${normalizeImportantDashboardName(project, shouldNormalizeResourceNames)}/${normalizeImportantDashboardName(dashboard, shouldNormalizeResourceNames)}`;
-}
-
-/**
- * Resolves configured important dashboard selectors into a flat dashboard list, without duplicates.
- */
-export function resolveImportantDashboardList(
-  dashboards: DashboardResource[],
-  importantDashboardGroups: ImportantDashboardGroupConfig[],
-  shouldNormalizeResourceNames: boolean,
-): DashboardResource[] {
-  const seen = new Set<string>();
-  return resolveImportantDashboardGroups(dashboards, importantDashboardGroups, shouldNormalizeResourceNames)
-    .flatMap((group) =>
-      group.entries.flatMap((entry) => (entry.kind === 'project' ? entry.dashboards : [entry.dashboard])),
-    )
-    .filter((dashboard) => {
-      const key = `${dashboard.metadata.project}/${dashboard.metadata.name}`;
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    });
-}
-
-/**
- * Resolves configured important dashboard selectors while preserving their group and project structure.
- */
-export function resolveImportantDashboardGroups(
-  dashboards: DashboardResource[],
-  importantDashboardGroups: ImportantDashboardGroupConfig[],
-  shouldNormalizeResourceNames: boolean,
-): ImportantDashboardGroupData[] {
-  const dashboardsByKey = new Map<string, DashboardResource>();
-  const dashboardsByProject = new Map<string, DashboardResource[]>();
-
-  dashboards.forEach((dashboard) => {
-    dashboardsByKey.set(
-      buildDashboardKey(dashboard.metadata.project, dashboard.metadata.name, shouldNormalizeResourceNames),
-      dashboard,
-    );
-    const projectKey = normalizeImportantDashboardName(dashboard.metadata.project, shouldNormalizeResourceNames);
-    const projectDashboards = dashboardsByProject.get(projectKey);
-    if (projectDashboards) {
-      projectDashboards.push(dashboard);
-    } else {
-      dashboardsByProject.set(projectKey, [dashboard]);
-    }
-  });
-
-  return importantDashboardGroups.map((group) => {
-    const entries: ImportantDashboardEntryData[] = [];
-
-    (group.dashboards ?? []).forEach((selector) => {
-      if (selector.dashboard === undefined) {
-        const projectDashboards =
-          dashboardsByProject.get(normalizeImportantDashboardName(selector.project, shouldNormalizeResourceNames)) ??
-          [];
-        const [firstDashboard] = projectDashboards;
-        if (firstDashboard) {
-          entries.push({ kind: 'project', project: firstDashboard.metadata.project, dashboards: projectDashboards });
-        }
-        return;
-      }
-
-      const dashboard = dashboardsByKey.get(
-        buildDashboardKey(selector.project, selector.dashboard, shouldNormalizeResourceNames),
-      );
-      if (dashboard) {
-        entries.push({
-          kind: 'dashboard',
-          dashboard,
-        });
-      }
-    });
-
-    return {
-      title: group.title,
-      description: group.description,
-      entries,
-    };
-  });
-}
-
 /**
  * Used to get dashboards seen recently by the user.
  * Will automatically be refreshed when cache is invalidated or history modified
  */
 export function useRecentDashboardList(
   project?: string,
-  maxSize?: number,
+  maxSize?: number
 ): {
-  isPending: boolean;
+  isLoading: false | true;
   data: DatedDashboards[];
 } {
-  const { data, isPending } = useDashboardList({ project: project, metadataOnly: true });
+  const { data, isLoading } = useDashboardList({ project: project, metadataOnly: true });
   const history = useNavHistory();
 
-  const recentDashboards = useMemo(() => {
+  const result = useMemo(() => {
     // Wrapping dashboard with their last seen date from nav history context
-    const datedDashboards: DatedDashboards[] = [];
-    const dashboardsByKey = new Map(
-      (data ?? []).map((dashboard) => [`${dashboard.metadata.project}/${dashboard.metadata.name}`, dashboard]),
-    );
+    const result: DatedDashboards[] = [];
 
     // Iterating with history first to keep history order in the result
     (history ?? []).forEach((historyItem) => {
-      const dashboard = dashboardsByKey.get(`${historyItem.project}/${historyItem.name}`);
+      const dashboard = (data ?? []).find(
+        (dashboard) =>
+          historyItem.project === dashboard.metadata.project && historyItem.name === dashboard.metadata.name
+      );
       if (dashboard) {
-        datedDashboards.push({ dashboard: dashboard, date: historyItem.date });
+        result.push({ dashboard: dashboard, date: historyItem.date });
       }
     });
 
     if (maxSize) {
-      return datedDashboards.slice(0, maxSize);
+      return result.slice(0, maxSize);
     }
 
-    return datedDashboards;
+    return result;
   }, [data, history, maxSize]);
 
-  return { data: recentDashboards, isPending };
+  return { data: result, isLoading: isLoading };
 }
 
 /**
- * Used to get important dashboards for the global search bar.
+ * Used to get important dashboards.
  * Will automatically be refreshed when cache is invalidated or history modified
  */
 
 export function useImportantDashboardList(project?: string): {
-  isPending: boolean;
+  isLoading: false | true;
   data: DashboardResource[];
   error: StatusError | null;
 } {
-  const { data: dashboards, isPending, error } = useDashboardList({ project: project, metadataOnly: true });
-  const importantDashboardGroups = useImportantDashboardGroups();
-  const shouldNormalizeResourceNames = useShouldNormalizeResourceNames();
+  const { data: dashboards, isLoading, error } = useDashboardList({ project: project, metadataOnly: true });
+  const importantDashboardSelectors = useImportantDashboardSelectors();
 
   const importantDashboards = useMemo(() => {
-    return resolveImportantDashboardList(dashboards ?? [], importantDashboardGroups, shouldNormalizeResourceNames);
-  }, [dashboards, importantDashboardGroups, shouldNormalizeResourceNames]);
-  return { data: importantDashboards, isPending, error };
-}
-
-/**
- * Used to get configured important dashboard groups with their matching dashboards for the home page.
- */
-export function useImportantDashboardGroupsData(): {
-  isPending: boolean;
-  data: ImportantDashboardGroupData[];
-  error: StatusError | null;
-} {
-  const { data: dashboards, isPending, error } = useDashboardList({ metadataOnly: true });
-  const importantDashboardGroups = useImportantDashboardGroups();
-  const shouldNormalizeResourceNames = useShouldNormalizeResourceNames();
-
-  const importantDashboardGroupData = useMemo(() => {
-    return resolveImportantDashboardGroups(dashboards ?? [], importantDashboardGroups, shouldNormalizeResourceNames);
-  }, [dashboards, importantDashboardGroups, shouldNormalizeResourceNames]);
-
-  return { data: importantDashboardGroupData, isPending, error };
+    const result: DashboardResource[] = [];
+    importantDashboardSelectors.forEach((selector) => {
+      (dashboards ?? []).forEach((dashboard) => {
+        // A selector without a dashboard selects every dashboard of the project.
+        const isSelected =
+          selector.project === dashboard.metadata.project &&
+          (selector.dashboard === undefined || selector.dashboard === dashboard.metadata.name);
+        if (isSelected && !result.includes(dashboard)) {
+          result.push(dashboard);
+        }
+      });
+    });
+    return result;
+  }, [dashboards, importantDashboardSelectors]);
+  return { data: importantDashboards, isLoading: isLoading, error };
 }
 
 /**
@@ -320,20 +204,10 @@ export function useUpdateDashboardMutation(): UseMutationResult<DashboardResourc
 }
 
 /**
- * A dashboard resource with an optional / partial spec.
- * Useful for actions like the deletion that only require the metadata.
- */
-export type PartialDashboardResource = Omit<DashboardResource, 'spec'> & { spec?: Partial<DashboardSpec> };
-
-/**
  * Used to delete a dashboard in the API.
  * Will automatically invalidate dashboards and force the get query to be executed again.
  */
-export function useDeleteDashboardMutation(): UseMutationResult<
-  PartialDashboardResource,
-  Error,
-  PartialDashboardResource
-> {
+export function useDeleteDashboardMutation(): UseMutationResult<DashboardResource, Error, DashboardResource> {
   const queryClient = useQueryClient();
   const owner = useActiveUser();
 
@@ -385,7 +259,7 @@ export function getDashboard(
 export function getDashboards(
   owner: string | undefined,
   project?: string,
-  metadataOnly: boolean = false
+  _metadataOnly: boolean = false
 ): Promise<DashboardResource[]> {
   const queryParams = new URLSearchParams();
 

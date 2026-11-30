@@ -35,7 +35,7 @@ import (
 // so tests can safely pass nil as the context when calling functions that require it.
 func newDisabledAuthz(t testing.TB) authorization.Authorization {
 	t.Helper()
-	authz, err := authorization.New(nil, nil, nil, nil, nil, config.Config{})
+	authz, err := authorization.New(nil, nil, nil, nil, nil, nil, config.Config{})
 	require.NoError(t, err)
 	require.False(t, authz.IsEnabled())
 	return authz
@@ -411,6 +411,8 @@ func dashboardNames(t *testing.T, c *client, project string) []string {
 }
 
 type streamDAO struct {
+	// Embedded so the stub satisfies methods it doesn't exercise.
+	databaseModel.DAO
 	docs []json.RawMessage
 	err  error
 }

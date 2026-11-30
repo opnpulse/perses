@@ -11,31 +11,27 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Link, Stack, Tooltip } from '@mui/material';
-import type { GridColDef, GridRowParams } from '@mui/x-data-grid';
-import type { EphemeralDashboardResource } from '@perses-dev/client';
-import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import { parseDurationString } from '@perses-dev/spec';
-import { intlFormatDistance, add } from 'date-fns';
+import { Box, Stack, Tooltip } from '@mui/material';
+import { GridColDef, GridRowParams } from '@mui/x-data-grid';
 import DeleteIcon from 'mdi-material-ui/DeleteOutline';
 import PencilIcon from 'mdi-material-ui/Pencil';
-import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
-
-import { useDeleteEphemeralDashboardMutation } from '../../model/ephemeral-dashboard-client';
-import { CRUDGridActionsCellItem } from '../CRUDButton/CRUDGridActionsCellItem';
+import { ReactElement, useCallback, useMemo, useState } from 'react';
+import { intlFormatDistance, add } from 'date-fns';
+import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
+import { EphemeralDashboardResource } from '@perses-dev/client';
+import { parseDurationString } from '@perses-dev/spec';
 import { DeleteResourceDialog, UpdateEphemeralDashboardDialog } from '../dialogs';
-import type { ListProperties } from '../list';
+import { CRUDGridActionsCellItem } from '../CRUDButton/CRUDGridActionsCellItem';
 import {
   CREATED_AT_COL_DEF,
   DISPLAY_NAME_COL_DEF,
+  ListProperties,
   PROJECT_COL_DEF,
   UPDATED_AT_COL_DEF,
   VERSION_COL_DEF,
 } from '../list';
-import type { Row } from './EphemeralDashboardDataGrid';
-import { EphemeralDashboardDataGrid } from './EphemeralDashboardDataGrid';
+import { useDeleteEphemeralDashboardMutation } from '../../model/ephemeral-dashboard-client';
+import { EphemeralDashboardDataGrid, Row } from './EphemeralDashboardDataGrid';
 
 export interface EphemeralDashboardListProperties extends ListProperties {
   ephemeralDashboardList: EphemeralDashboardResource[];
@@ -46,11 +42,10 @@ export interface EphemeralDashboardListProperties extends ListProperties {
  * @param props.ephemeralDashboardList Contains all ephemeral dashboards to display
  * @param props.hideToolbar Hide toolbar if enabled
  * @param props.initialState Provide a way to override default initialState
- * @param props.storageKey Identifies the list to save its settings in the local storage
  * @param props.isLoading Display a loading circle if enabled
  */
 export function EphemeralDashboardList(props: EphemeralDashboardListProperties): ReactElement {
-  const { ephemeralDashboardList, hideToolbar, isLoading, initialState, storageKey } = props;
+  const { ephemeralDashboardList, hideToolbar, isLoading, initialState } = props;
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const deleteEphemeralDashboardMutation = useDeleteEphemeralDashboardMutation();
 
@@ -58,16 +53,16 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
     (project: string, name: string) => {
       return ephemeralDashboardList.find(
         (ephemeralDashboard) =>
-          ephemeralDashboard.metadata.project === project && ephemeralDashboard.metadata.name === name,
+          ephemeralDashboard.metadata.project === project && ephemeralDashboard.metadata.name === name
       );
     },
-    [ephemeralDashboardList],
+    [ephemeralDashboardList]
   );
 
   const getExpirationDate = useCallback((ephemeralDashboard: EphemeralDashboardResource): string => {
     return add(
       ephemeralDashboard.metadata.updatedAt ? new Date(ephemeralDashboard.metadata.updatedAt) : new Date(),
-      parseDurationString(ephemeralDashboard.spec.ttl),
+      parseDurationString(ephemeralDashboard.spec.ttl)
     ).toISOString();
   }, []);
 
@@ -82,7 +77,7 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
           version: ephemeralDashboard.metadata.version,
           createdAt: ephemeralDashboard.metadata.createdAt,
           updatedAt: ephemeralDashboard.metadata.updatedAt,
-        }) as Row,
+        }) as Row
     );
   }, [ephemeralDashboardList, getExpirationDate]);
 
@@ -97,7 +92,7 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
       setTargetedDashboard(getDashboard(project, name));
       setRenameEphemeralDashboardDialogStateOpened(true);
     },
-    [getDashboard],
+    [getDashboard]
   );
 
   const handleEphemeralDashboardDelete = useCallback(
@@ -115,7 +110,7 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteEphemeralDashboardMutation],
+    [exceptionSnackbar, successSnackbar, deleteEphemeralDashboardMutation]
   );
 
   const onDeleteButtonClick = useCallback(
@@ -123,26 +118,13 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
       setTargetedDashboard(getDashboard(project, name));
       setDeleteEphemeralDashboardDialogStateOpened(true);
     },
-    [getDashboard],
+    [getDashboard]
   );
 
   const columns = useMemo<Array<GridColDef<Row>>>(
     () => [
       PROJECT_COL_DEF,
-      {
-        ...DISPLAY_NAME_COL_DEF,
-        renderCell: (params): ReactElement => (
-          <Link
-            component={RouterLink}
-            to={`/projects/${params.row.project}/ephemeraldashboards/${params.row.name}`}
-            tabIndex={params.hasFocus ? 0 : -1}
-            color="inherit"
-            underline="hover"
-          >
-            {params.row.displayName}
-          </Link>
-        ),
-      },
+      DISPLAY_NAME_COL_DEF,
       VERSION_COL_DEF,
       {
         field: 'expireAt',
@@ -187,7 +169,7 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
         ],
       },
     ],
-    [onRenameButtonClick, onDeleteButtonClick],
+    [onRenameButtonClick, onDeleteButtonClick]
   );
 
   return (
@@ -196,7 +178,6 @@ export function EphemeralDashboardList(props: EphemeralDashboardListProperties):
         rows={rows}
         columns={columns}
         initialState={initialState}
-        storageKey={storageKey}
         hideToolbar={hideToolbar}
         isLoading={isLoading}
       />

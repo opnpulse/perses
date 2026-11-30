@@ -3,17 +3,15 @@ security:
   encryption_key: "=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"
   enable_auth: true
   authorization:
-    provider:
-      native:
-        guest_permissions:
-          - actions:
-              - read
-            scopes:
-              - "*"
-          - actions:
-              - create
-            scopes:
-              - Project
+    guest_permissions:
+      - actions:
+          - "*"
+        scopes:
+          - "*"
+      - actions:
+          - create
+        scopes:
+          - Project
   authentication:
     providers:
       enable_native: true
@@ -53,9 +51,17 @@ frontend:
           dashboard: "ThreeSignals"
 
   information: |-
-    # Hello World
-    ## File Database setup
+    # Welcome to Observe
+    ### Build and share dashboards for your metrics, logs and traces.
 
 plugin:
   enable_dev: false
 #  path: observe/plugins
+
+datasource:
+  proxy:
+    # The datasources of the dev environment (Prometheus, Tempo, Loki, Pyroscope, ...) are running on localhost.
+    # The loopback interface is denied by default, so it must be explicitly allowed.
+    allowed_networks:
+      - "127.0.0.0/8"
+      - "::1/128"

@@ -21,9 +21,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/labstack/echo/v5"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
-
-	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/user"
@@ -130,17 +129,22 @@ func (e *endpoint) GetPermissions(ctx *echo.Context) error {
 	return ctx.JSON(http.StatusOK, permissions)
 }
 
-func (e *endpoint) GetOrgs(ctx echo.Context) error {
+func (e *endpoint) GetOrgs(ctx *echo.Context) error {
 	q := &user.Query{
 		AllOrgs: true,
 	}
 	return e.toolbox.List(ctx, q)
 }
 
-func (e *endpoint) GetUser(ctx echo.Context) error {
+func (e *endpoint) GetUser(ctx *echo.Context) error {
 	persesUser, ok := ctx.Get("perses-user").(*v1.User)
 	if !ok {
 		return apiinterface.HandleError(errors.New("user not found"))
 	}
-	return ctx.JSON(http.StatusOK, persesUser)
+	// The avatar lives in ACE and is only known for cookie logins; it is never stored in Perses.
+	avatarURL, _ := ctx.Get("ace-avatar-url").(string)
+	return ctx.JSON(http.StatusOK, struct {
+		*v1.User
+		AvatarURL string `json:"avatar_url,omitempty"`
+	}{persesUser, avatarURL})
 }

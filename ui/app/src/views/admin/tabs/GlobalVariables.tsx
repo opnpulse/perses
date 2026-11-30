@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { GlobalVariableResource, VariableType } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { GlobalVariableResource, VariableType } from '@perses-dev/client';
 import { VariableList } from '../../../components/variable/VariableList';
 import {
   useCreateGlobalVariableMutation,
@@ -32,7 +30,7 @@ interface GlobalVariablesProps {
 export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
   const { id } = props;
 
-  const { data, isPending } = useGlobalVariableList();
+  const { data, isLoading } = useGlobalVariableList();
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createVariableMutation = useCreateGlobalVariableMutation();
@@ -45,7 +43,7 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
         createVariableMutation.mutate(variable, {
           onSuccess: (createdVariable: VariableType) => {
             successSnackbar(
-              `Global Variable ${getResourceExtendedDisplayName(createdVariable)} has been successfully created`,
+              `Global Variable ${getResourceExtendedDisplayName(createdVariable)} has been successfully created`
             );
             resolve();
           },
@@ -56,7 +54,7 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createVariableMutation],
+    [exceptionSnackbar, successSnackbar, createVariableMutation]
   );
 
   const handleVariableUpdate = useCallback(
@@ -65,7 +63,7 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
         updateVariableMutation.mutate(variable, {
           onSuccess: (updatedVariable: VariableType) => {
             successSnackbar(
-              `Global Variable ${getResourceExtendedDisplayName(updatedVariable)} has been successfully updated`,
+              `Global Variable ${getResourceExtendedDisplayName(updatedVariable)} has been successfully updated`
             );
             resolve();
           },
@@ -76,7 +74,7 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateVariableMutation],
+    [exceptionSnackbar, successSnackbar, updateVariableMutation]
   );
 
   const handleVariableDelete = useCallback(
@@ -85,7 +83,7 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
         deleteVariableMutation.mutate(variable, {
           onSuccess: (deletedVariable: VariableType) => {
             successSnackbar(
-              `Global Variable ${getResourceExtendedDisplayName(deletedVariable)} has been successfully deleted`,
+              `Global Variable ${getResourceExtendedDisplayName(deletedVariable)} has been successfully deleted`
             );
             resolve();
           },
@@ -96,18 +94,17 @@ export function GlobalVariables(props: GlobalVariablesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteVariableMutation],
+    [exceptionSnackbar, successSnackbar, deleteVariableMutation]
   );
 
   return (
     <Card id={id}>
       <VariableList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleVariableCreate}
         onUpdate={handleVariableUpdate}
         onDelete={handleVariableDelete}
-        storageKey="GlobalVariable"
         initialState={{
           columns: {
             columnVisibilityModel: {

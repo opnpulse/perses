@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { ReactElement } from 'react';
 import { Box } from '@mui/material';
 import { useBranding } from '../model/branding-client';
 

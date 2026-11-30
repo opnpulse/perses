@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { GlobalRoleBindingResource, RoleBinding } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { GlobalRoleBindingResource, RoleBinding } from '@perses-dev/client';
 import { RoleBindingList } from '../../../components/rolebindings/RoleBindingList';
 import {
   useCreateGlobalRoleBindingMutation,
@@ -32,7 +30,7 @@ interface GlobalRoleBindingsProps {
 export function GlobalRoleBindings(props: GlobalRoleBindingsProps): ReactElement {
   const { id } = props;
 
-  const { data, isPending } = useGlobalRoleBindingList();
+  const { data, isLoading } = useGlobalRoleBindingList();
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createRoleBindingMutation = useCreateGlobalRoleBindingMutation();
@@ -54,7 +52,7 @@ export function GlobalRoleBindings(props: GlobalRoleBindingsProps): ReactElement
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, createRoleBindingMutation]
   );
 
   const handleGlobalRoleBindingUpdate = useCallback(
@@ -72,7 +70,7 @@ export function GlobalRoleBindings(props: GlobalRoleBindingsProps): ReactElement
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, updateRoleBindingMutation]
   );
 
   const handleGlobalRoleBindingDelete = useCallback(
@@ -90,18 +88,17 @@ export function GlobalRoleBindings(props: GlobalRoleBindingsProps): ReactElement
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, deleteRoleBindingMutation]
   );
 
   return (
     <Card id={id}>
       <RoleBindingList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleGlobalRoleBindingCreate}
         onUpdate={handleGlobalRoleBindingUpdate}
         onDelete={handleGlobalRoleBindingDelete}
-        storageKey="GlobalRoleBinding"
         initialState={{
           columns: {
             columnVisibilityModel: {

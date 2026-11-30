@@ -11,21 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Theme } from '@mui/material';
-import { alpha, Box, Divider, Stack, useTheme } from '@mui/material';
-import Bitbucket from 'mdi-material-ui/Bitbucket';
-import type { ReactElement, ReactNode } from 'react';
-import { useMemo, useState } from 'react';
-import * as React from 'react';
+/* TODO: @Gladorme check social button types */
+/* eslint @typescript-eslint/explicit-function-return-type: 0 */
+/* typescript-eslint/explicit-module-boundary-types: 0 */
+
+import { alpha, Divider, Stack, Theme, useTheme } from '@mui/material';
+import { ReactElement, ReactNode } from 'react';
 import {
   AmazonLoginButton,
   AppleLoginButton,
   BufferLoginButton,
   createButton,
+  createSvgIcon,
   DiscordLoginButton,
   FacebookLoginButton,
   GithubLoginButton,
-  GitlabLoginButton,
   GoogleLoginButton,
   InstagramLoginButton,
   LinkedInLoginButton,
@@ -46,34 +46,11 @@ import BrandLogo from '../../components/logo/BrandLogo';
 import { useIsLaptopSize } from '../../utils/browser-size';
 import { useConfigContext, useIsNativeAuthnProviderEnabled } from '../../context/Config';
 import { buildRedirectQueryString, useRedirectQueryParam } from '../../model/auth/auth-client';
-import { useIsLaptopSize } from '../../utils/browser-size';
-
-type SocialLoginButton = ReturnType<typeof createButton>;
-type SocialIconProps = { size: string | number; color: string };
-
-function BitbucketIcon({ size, color }: SocialIconProps): ReactElement {
-  return <Bitbucket sx={{ fontSize: size, color }} />;
-}
-
-type SocialButtonFactory = (theme: Theme) => SocialLoginButton;
-
-// Default button. Will match all remaining providers.
-const DEFAULT_SOCIAL_BUTTON: SocialButtonFactory = (theme) =>
-  createButton({
-    icon: '',
-    style: {
-      color: theme.palette.text.primary,
-      backgroundColor: theme.palette.background.default,
-    },
-    activeStyle: {
-      backgroundColor: alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity),
-    },
-  });
 
 // A simple map to know which button to use, according to the configuration.
 // If the issuer/auth url contains the given key, this will use the corresponding button.
 // noinspection JSUnusedGlobalSymbols
-const SOCIAL_BUTTONS_MAPPING: Record<string, SocialButtonFactory> = {
+const SOCIAL_BUTTONS_MAPPING = {
   // Managed by the lib.
   amazon: () => AmazonLoginButton,
   apple: () => AppleLoginButton,
@@ -93,15 +70,34 @@ const SOCIAL_BUTTONS_MAPPING: Record<string, SocialButtonFactory> = {
   twitter: () => TwitterLoginButton,
   yahoo: () => YahooLoginButton,
   zalo: () => ZaloLoginButton,
-  gitlab: () => GitlabLoginButton,
   // Not (yet?) managed by the lib.
+  gitlab: () =>
+    createButton({
+      icon: createSvgIcon(Gitlab),
+      iconFormat: (name) => `fa fa-${name}`,
+      style: { background: '#fc6d26' },
+      activeStyle: { background: '#d55a1c' },
+    }),
   bitbucket: () =>
     createButton({
-      icon: BitbucketIcon,
+      icon: createSvgIcon(Bitbucket),
+      iconFormat: (name) => `fa fa-${name}`,
       style: { background: '#0C66E4' },
       activeStyle: { background: '#0055CC' },
     }),
-  '': DEFAULT_SOCIAL_BUTTON,
+  // Default button. Will match all remaining providers.
+  '': (theme: Theme) => {
+    return createButton({
+      icon: '',
+      style: {
+        color: theme.palette.text.primary,
+        backgroundColor: theme.palette.background.default,
+      },
+      activeStyle: {
+        backgroundColor: alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity),
+      },
+    });
+  },
 };
 
 /**
@@ -110,15 +106,15 @@ const SOCIAL_BUTTONS_MAPPING: Record<string, SocialButtonFactory> = {
  * @param theme
  * @param url
  */
-function computeSocialButtonFromURL(theme: Theme, url: string): SocialLoginButton {
-  for (const [key, createSocialButton] of Object.entries(SOCIAL_BUTTONS_MAPPING)) {
+function computeSocialButtonFromURL(theme: Theme, url: string) {
+  for (const [key, createButton] of Object.entries(SOCIAL_BUTTONS_MAPPING)) {
     if (url.includes(key)) {
-      return createSocialButton(theme);
+      return createButton(theme);
     }
   }
 
   // Should not happen as '' is always contained in any string.
-  return DEFAULT_SOCIAL_BUTTON(theme);
+  return SOCIAL_BUTTONS_MAPPING[''](theme);
 }
 
 export function SignWrapper(props: { children: ReactNode }): ReactElement {
@@ -126,21 +122,18 @@ export function SignWrapper(props: { children: ReactNode }): ReactElement {
   const config = useConfigContext();
   const theme = useTheme();
   const isNativeAuthnProviderEnabled = useIsNativeAuthnProviderEnabled();
-  const providers = config.config.security.authentication.providers;
-  const socialProviders = useMemo(() => {
-    const oauthProviders = (providers.oauth || []).map((provider) => ({
-      path: `oauth/${provider.slug_id}`,
-      name: provider.name,
-      button: computeSocialButtonFromURL(theme, provider.auth_url),
-    }));
-    const oidcProviders = (providers.oidc || []).map((provider) => ({
-      path: `oidc/${provider.slug_id}`,
-      name: provider.name,
-      button: computeSocialButtonFromURL(theme, provider.issuer),
-    }));
-    return [...oidcProviders, ...oauthProviders];
-  }, [providers.oauth, providers.oidc, theme]);
-  const path = useRedirectQueryParam(true);
+  const oauthProviders = (config.config?.security?.authentication?.providers?.oauth || []).map((provider) => ({
+    path: `oauth/${provider.slug_id}`,
+    name: provider.name,
+    button: computeSocialButtonFromURL(theme, provider.auth_url),
+  }));
+  const oidcProviders = (config.config?.security?.authentication?.providers?.oidc || []).map((provider) => ({
+    path: `oidc/${provider.slug_id}`,
+    name: provider.name,
+    button: computeSocialButtonFromURL(theme, provider.issuer),
+  }));
+  const socialProviders = [...oidcProviders, ...oauthProviders];
+  const path = useRedirectQueryParam();
 
   return (
     <Stack
@@ -155,10 +148,7 @@ export function SignWrapper(props: { children: ReactNode }): ReactElement {
         orientation={isLaptopSize ? 'vertical' : 'horizontal'}
         variant="middle"
         flexItem
-        sx={{
-          marginTop: isLaptopSize ? '30vh' : undefined,
-          marginBottom: isLaptopSize ? '30vh' : undefined,
-        }}
+        sx={{ marginTop: isLaptopSize ? '30vh' : undefined, marginBottom: isLaptopSize ? '30vh' : undefined }}
       />
       <Stack gap={1} sx={{ maxWidth: '85%', minWidth: '200px' }}>
         {isNativeAuthnProviderEnabled && props.children}
@@ -174,9 +164,10 @@ export function SignWrapper(props: { children: ReactNode }): ReactElement {
               iconSize="20px"
               size="32px"
               key={provider.path}
+              fullWidth={true}
               style={{ fontSize: '1em' }}
               onClick={() => {
-                window.location.href = `${PERSES_APP_CONFIG.api_prefix}/api/auth/providers/${provider.path}/login?${buildRedirectQueryString(path)}`;
+                window.location.href = `/api/auth/providers/${provider.path}/login?${buildRedirectQueryString(path)}`;
               }}
             >
               Sign in with {provider.name}

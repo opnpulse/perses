@@ -183,6 +183,13 @@ func (h *Proxy) Serve(c *echo.Context) error {
 		return apiinterface.HandleForbiddenError(fmt.Sprintf("you are not allowed to use this endpoint %q with the HTTP method %s", h.Path, req.Method))
 	}
 
+	// The _csrf cookie is forwarded as the X-Csrf-Token header expected by the datasources behind ACE.
+	// It must be read before prepareRequest removes the caller's cookies from the request.
+	csrfToken := ""
+	if csrfCookie, err := req.Cookie("_csrf"); err == nil {
+		csrfToken = csrfCookie.Value
+	}
+
 	if err := h.prepareRequest(c); err != nil {
 		if netguard.IsDenied(err) {
 			h.logPolicyEvent(h.logWithDefaultEntry().WithError(err), "unable to prepare the HTTP request, the destination is not allowed")
@@ -190,6 +197,10 @@ func (h *Proxy) Serve(c *echo.Context) error {
 		}
 		h.logWithDefaultEntry().WithError(err).Error("unable to prepare the HTTP request")
 		return err
+	}
+
+	if len(csrfToken) > 0 {
+		req.Header.Set("X-Csrf-Token", csrfToken)
 	}
 
 	// redirect the request to the datasource

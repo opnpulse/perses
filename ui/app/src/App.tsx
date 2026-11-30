@@ -22,9 +22,7 @@ import { GlobalShortcuts } from './components/GlobalShortcuts';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { PlatformLoginRoute, SignUpRoute } from './model/route';
 import { PersesLoader } from './components/PersesLoader';
-import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { useIsKeyboardShortcutsEnabled } from './context/Config';
-import { DelegatedAuthnErrorRoute, ExploreRoute, SignInRoute, SignUpRoute } from './model/route';
 import './i18n/i18n';
 import { useBranding } from './model/branding-client';
 

@@ -18,28 +18,13 @@ import CodeJsonIcon from 'mdi-material-ui/CodeJson';
 import DatabaseIcon from 'mdi-material-ui/Database';
 import FolderIcon from 'mdi-material-ui/Folder';
 import KeyIcon from 'mdi-material-ui/Key';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import {
-  DatasourceResource,
-  VariableResource,
-  SecretResource,
-} from '@perses-dev/client';
-import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import type { DashboardSelector } from '@perses-dev/spec';
-import CodeJsonIcon from 'mdi-material-ui/CodeJson';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import KeyIcon from 'mdi-material-ui/Key';
-import ShieldIcon from 'mdi-material-ui/Shield';
-import ShieldAccountIcon from 'mdi-material-ui/ShieldAccount';
-import ViewDashboardIcon from 'mdi-material-ui/ViewDashboard';
-import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
-
-import type { CRUDButtonProps } from '../../components/CRUDButton/CRUDButton';
-import { CRUDButton } from '../../components/CRUDButton/CRUDButton';
+import { DatasourceResource, VariableResource, SecretResource } from '@perses-dev/client';
+import { DashboardSelector } from '@perses-dev/spec';
+import { CRUDButton, CRUDButtonProps } from '../../components/CRUDButton/CRUDButton';
+import { CreateDashboardDialog, CreateFolderDialog } from '../../components/dialogs';
+import { VariableDrawer } from '../../components/variable/VariableDrawer';
 import { DatasourceDrawer } from '../../components/datasource/DatasourceDrawer';
 import { useCreateDatasourceMutation, useDatasourceList } from '../../model/datasource-client';
 import { useCreateVariableMutation, useVariableList } from '../../model/variable-client';
@@ -50,11 +35,11 @@ import { SecretDrawer } from '../../components/secrets/SecretDrawer';
 import { useCreateSecretMutation, useSecretList } from '../../model/secret-client';
 import { useHasPermission } from '../../context/Authorization';
 import { useDashboardList } from '../../model/dashboard-client';
+import { useFolderList } from '../../model/folder-client';
 import { ProjectDashboards } from './tabs/ProjectDashboards';
 import { ProjectVariables } from './tabs/ProjectVariables';
 import { ProjectDatasources } from './tabs/ProjectDatasources';
 import { ProjectSecrets } from './tabs/ProjectSecrets';
-import { useFolderList } from '../../model/folder-client';
 import { ProjectFolders } from './tabs/ProjectFolders';
 
 const foldersTabIndex = 'folders';
@@ -82,9 +67,8 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
   const [isSecretDrawerOpened, setSecretDrawerOpened] = useState(false);
   const [isVariableDrawerOpened, setVariableDrawerOpened] = useState(false);
 
-  const { t } = useTranslation();
   const isReadonly = useIsReadonly();
-  const { data: folders = [], isLoading } = useFolderList({ project: projectName });
+  const { data: folders = [] } = useFolderList({ project: projectName });
 
   const handleDashboardCreation = (dashboardSelector: DashboardSelector): void => {
     navigate(`/projects/${dashboardSelector.project}/folders/${dashboardSelector.folder}/dashboard/new`, {
@@ -105,7 +89,7 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createDatasourceMutation],
+    [exceptionSnackbar, successSnackbar, createDatasourceMutation]
   );
 
   const handleSecretCreation = useCallback(
@@ -121,7 +105,7 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createSecretMutation],
+    [exceptionSnackbar, successSnackbar, createSecretMutation]
   );
 
   const handleVariableCreation = useCallback(
@@ -137,7 +121,7 @@ function TabButton({ index, projectName, ...props }: TabButtonProps): ReactEleme
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createVariableMutation],
+    [exceptionSnackbar, successSnackbar, createVariableMutation]
   );
 
   switch (index) {
@@ -306,16 +290,14 @@ interface DashboardVariableTabsProps {
 
 export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
   const { projectName, initialTab } = props;
-  const { tab } = useParams();
   const isProjectDatasourceEnabled = useIsProjectDatasourceEnabled();
   const isProjectVariableEnabled = useIsProjectVariableEnabled();
 
+  const navigate = useNavigate();
   const isMobileSize = useIsMobileSize();
 
-  const value = (tab ?? initialTab ?? dashboardsTabIndex).toLowerCase();
-
   // Fetch counts for tab badges
-  const { data: dashboards } = useSearchDashboards(projectName);
+  const { data: dashboards } = useDashboardList({ project: projectName, metadataOnly: true });
   const { data: variables } = useVariableList(projectName);
   const { data: datasources } = useDatasourceList({ project: projectName });
   const { data: secrets } = useSecretList(projectName);
@@ -326,6 +308,11 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
   const hasDatasourceReadPermission = useHasPermission('read', projectName, 'Datasource');
   const hasSecretReadPermission = useHasPermission('read', projectName, 'Secret');
   const hasVariableReadPermission = useHasPermission('read', projectName, 'Variable');
+
+  const handleChange = (event: SyntheticEvent, newTabIndex: string): void => {
+    setValue(newTabIndex);
+    navigate(`/projects/${projectName}/${newTabIndex}`);
+  };
 
   return (
     <Box sx={{ width: '100%' }}>
@@ -344,6 +331,7 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
       >
         <MenuTabs
           value={value}
+          onChange={handleChange}
           variant="scrollable"
           scrollButtons="auto"
           allowScrollButtonsMobile
@@ -363,44 +351,40 @@ export function ProjectTabs(props: DashboardVariableTabsProps): ReactElement {
             iconPosition="start"
             {...a11yProps(dashboardsTabIndex)}
             value={dashboardsTabIndex}
-            to={`/projects/${projectName}/${dashboardsTabIndex}`}
             disabled={!hasDashboardReadPermission}
           />
           {isProjectVariableEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Variables" count={variables?.length} />}
               icon={<CodeJsonIcon />}
               iconPosition="start"
               {...a11yProps(variablesTabIndex)}
               value={variablesTabIndex}
-              to={`/projects/${projectName}/${variablesTabIndex}`}
               disabled={!hasVariableReadPermission}
             />
           )}
           {isProjectDatasourceEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Datasources" count={datasources?.length} />}
               icon={<DatabaseIcon />}
               iconPosition="start"
               {...a11yProps(datasourcesTabIndex)}
               value={datasourcesTabIndex}
-              to={`/projects/${projectName}/${datasourcesTabIndex}`}
               disabled={!hasDatasourceReadPermission}
             />
           )}
-          <MenuLinkTab
+          <MenuTab
             label={<TabLabel label="Secrets" count={secrets?.length} />}
             icon={<KeyIcon />}
             iconPosition="start"
             {...a11yProps(secretsTabIndex)}
             value={secretsTabIndex}
-            to={`/projects/${projectName}/${secretsTabIndex}`}
             disabled={!hasSecretReadPermission}
           />
         </MenuTabs>
         {!isMobileSize && <TabButton index={value} projectName={projectName} />}
       </Stack>
-      <TabPanel value={value} idPrefix="project" index={foldersTabIndex} sx={{ marginTop: isMobileSize ? 1 : 2 }}>
+      <TabPanel value={value} idPrefix="project" index={foldersTabIndex} sx={{ marginTop: 0 }}>
         <ProjectFolders projectName={projectName} id="project-folder-list" />
       </TabPanel>
 

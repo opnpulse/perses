@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Button, LinearProgress, Link, Stack, TextField, Typography } from '@mui/material';
+import { ReactElement, useState } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-
 import { SignInRoute } from '../../model/route';
 import { useCreateUserMutation } from '../../model/user-client';
 import { SignWrapper } from './SignWrapper';
@@ -45,7 +43,7 @@ function SignUpView(): ReactElement {
         onError: (err) => {
           exceptionSnackbar(err);
         },
-      },
+      }
     );
   };
 

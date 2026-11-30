@@ -11,120 +11,146 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, CircularProgress, Divider, Stack, Typography } from '@mui/material';
-import { intlFormatDistance } from 'date-fns';
-import Archive from 'mdi-material-ui/Archive';
+import { Box, Card, CardContent, CircularProgress, Divider, Stack, Typography } from '@mui/material';
 import StarFourPointsOutline from 'mdi-material-ui/StarFourPointsOutline';
 import ViewDashboardOutline from 'mdi-material-ui/ViewDashboardOutline';
-import type { ReactElement } from 'react';
-import { useMemo } from 'react';
-
+import { intlFormatDistance } from 'date-fns';
+import { ReactElement, useMemo } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import { useImportantDashboardList } from '../../model/dashboard-client';
+import { useConfig } from '../../model/config-client';
+import { flattenImportantDashboards } from '../../context/Config';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
-import { useImportantDashboardGroupsData } from '../../model/dashboard-client';
-import { useProjectList } from '../../model/project-client';
-import { HomeListCard } from './HomeListCard';
-import { HomeListItem } from './HomeListItem';
+import { acCardSx } from '../../utils/ac-tokens';
+import { SectionTitle } from './SectionTitle';
 
 export function ImportantDashboards(): ReactElement {
-  const { data: importantDashboardGroups, isPending } = useImportantDashboardGroupsData();
-  const { data: projects } = useProjectList();
+  const { data: config } = useConfig();
+  const { data: dashboards, isLoading } = useImportantDashboardList();
 
-  const groups = useMemo(
-    () => importantDashboardGroups.filter((group) => group.entries.length > 0),
-    [importantDashboardGroups],
-  );
+  const dashboardList = useMemo(() => dashboards ?? [], [dashboards]);
 
-  const projectDisplayNames = useMemo(() => {
-    return new Map((projects ?? []).map((project) => [project.metadata.name, project.spec?.display?.name]));
-  }, [projects]);
+  const hasImportantDashboardsConfig = config !== undefined && flattenImportantDashboards(config).length > 0;
+
+  if (!hasImportantDashboardsConfig) {
+    return <></>;
+  }
 
   return (
-    <HomeListCard
-      testId="important-dashboards-card"
-      icon={<StarFourPointsOutline sx={{ color: 'primary.main' }} />}
-      title="Important Dashboards"
-      description="Curated dashboards configured for quick access."
-      centerContent={groups.length === 0 && !isPending}
+    <Card
+      elevation={0}
+      sx={{
+        ...acCardSx('16px'),
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+      data-testid="important-dashboards-card"
     >
-      {isPending && (
-        <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
-          <CircularProgress size={24} />
+      <CardContent sx={{ flex: '0 0 auto' }}>
+        <Stack spacing={0.75}>
+          <SectionTitle icon={<StarFourPointsOutline />} title="Important dashboards" />
+          <Typography variant="body2" color="text.secondary">
+            Curated dashboards configured for quick access.
+          </Typography>
         </Stack>
-      )}
-      {!isPending && groups.length === 0 && (
-        <EmptyState
-          icon={<StarFourPointsOutline sx={{ fontSize: 32, color: 'text.secondary' }} />}
-          message="No important dashboards found."
-          hint="Configure important dashboards in your config file."
-        />
-      )}
-      {!isPending && groups.length > 0 && (
-        <Box
-          data-testid="important-dashboards-mosaic"
-          sx={{ display: 'flex', flexDirection: 'column', maxHeight: 360, overflowY: 'auto' }}
-        >
-          {groups.map((group, groupIndex) => {
-            return (
-              <Box key={groupIndex}>
-                <Stack spacing={0.5} sx={{ mb: group.title !== undefined || group.description !== undefined ? 1 : 0 }}>
-                  {group.title !== undefined && (
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                      {group.title}
-                    </Typography>
-                  )}
-                  {group.description !== undefined && (
-                    <Typography variant="body2" color="text.secondary">
-                      {group.description}
-                    </Typography>
-                  )}
-                </Stack>
-                <Box>
-                  {group.entries.map((entry, entryIndex) => {
-                    if (entry.kind === 'project') {
-                      const dashboardCount = entry.dashboards.length;
-                      const projectDisplayName = projectDisplayNames.get(entry.project) ?? entry.project;
-                      return (
-                        <Box key={entryIndex}>
-                          <HomeListItem
-                            to={`/projects/${entry.project}`}
-                            ariaLabel={entry.project}
-                            title={projectDisplayName}
-                            subtitle={`${dashboardCount} ${dashboardCount === 1 ? 'dashboard' : 'dashboards'} in project`}
-                            icon={<Archive sx={{ fontSize: 16, color: 'primary.main' }} />}
-                            iconVariant="outlined"
-                          />
-                          {entryIndex < group.entries.length - 1 && <Divider />}
-                        </Box>
-                      );
-                    }
+      </CardContent>
+      <CardContent
+        sx={{
+          flex: '1 1 auto',
+          pt: 0,
+          minHeight: 0,
+          ...(dashboardList.length === 0 && !isLoading
+            ? {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }
+            : {}),
+        }}
+      >
+        {isLoading && (
+          <Stack width="100%" sx={{ alignItems: 'center', justifyContent: 'center' }}>
+            <CircularProgress size={24} />
+          </Stack>
+        )}
+        {!isLoading && dashboardList.length === 0 && (
+          <EmptyState
+            icon={<StarFourPointsOutline sx={{ fontSize: 32, color: 'text.secondary' }} />}
+            message="No important dashboards found."
+            hint="Configure important dashboards in your config file."
+          />
+        )}
+        {!isLoading && dashboardList.length > 0 && (
+          <Box
+            data-testid="important-dashboards-mosaic"
+            sx={{ display: 'flex', flexDirection: 'column', maxHeight: 360, overflowY: 'auto' }}
+          >
+            {dashboardList.map((dashboard, index) => {
+              const metricsCount = Object.keys(dashboard.spec.panels ?? {}).length;
+              const updatedAt = dashboard.metadata.updatedAt ?? dashboard.metadata.createdAt;
+              const relativeTime = updatedAt ? intlFormatDistance(new Date(updatedAt), new Date()) : 'Recently updated';
+              const displayName = dashboard.spec.display?.name ?? dashboard.metadata.name;
+              const dashboardKey = `${dashboard.metadata.project}-${dashboard.metadata.name}`;
 
-                    const updatedAt = entry.dashboard.metadata.updatedAt ?? entry.dashboard.metadata.createdAt;
-                    const relativeTime = updatedAt
-                      ? intlFormatDistance(new Date(updatedAt), new Date())
-                      : 'Recently updated';
-                    const displayName = entry.dashboard.spec.display?.name ?? entry.dashboard.metadata.name;
+              return (
+                <Box key={dashboardKey}>
+                  <Box
+                    component={RouterLink}
+                    to={`/projects/${dashboard.metadata.project}/folders/${dashboard.metadata.folderName ?? dashboard.metadata.folder}/dashboards/${dashboard.metadata.name}`}
+                    role="row"
+                    aria-label={`${dashboard.metadata.project} ${dashboard.metadata.name}`}
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1.5,
+                      py: 2,
+                      px: 1,
+                      borderRadius: 1.5,
+                      textDecoration: 'none',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s ease',
+                      '&:hover': {
+                        bgcolor: 'action.hover',
+                      },
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        p: 1.25,
+                        borderRadius: 1.5,
+                        bgcolor: 'primary.main',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <ViewDashboardOutline sx={{ fontSize: 16, color: 'primary.contrastText' }} />
+                    </Box>
 
-                    return (
-                      <Box key={entryIndex}>
-                        <HomeListItem
-                          to={`/projects/${entry.dashboard.metadata.project}/dashboards/${entry.dashboard.metadata.name}`}
-                          ariaLabel={`${entry.dashboard.metadata.project} ${entry.dashboard.metadata.name}`}
-                          title={displayName}
-                          subtitle={`${entry.dashboard.metadata.project} • ${relativeTime}`}
-                          icon={<ViewDashboardOutline sx={{ fontSize: 16, color: 'primary.contrastText' }} />}
-                          subtitleIcon={<Archive sx={{ fontSize: 12, color: 'text.secondary' }} />}
-                        />
-                        {entryIndex < group.entries.length - 1 && <Divider />}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography
+                        variant="body1"
+                        sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      >
+                        {displayName}
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
+                        <Typography variant="caption" color="text.secondary">
+                          {dashboard.metadata.project} • {metricsCount} {metricsCount === 1 ? 'metric' : 'metrics'} •{' '}
+                          {relativeTime}
+                        </Typography>
                       </Box>
-                    );
-                  })}
+                    </Box>
+                  </Box>
+                  {index < dashboardList.length - 1 && <Divider />}
                 </Box>
-                {groupIndex < groups.length - 1 && <Divider sx={{ mb: 2 }} />}
-              </Box>
-            );
-          })}
-        </Box>
-      )}
-    </HomeListCard>
+              );
+            })}
+          </Box>
+        )}
+      </CardContent>
+    </Card>
   );
 }

@@ -11,11 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { VariableType } from '@perses-dev/client';
-import { getVariableProject } from '@perses-dev/client';
 import { Drawer, ErrorAlert, ErrorBoundary } from '@perses-dev/components';
-import type { VariableDefinition } from '@perses-dev/dashboards';
-import { DatasourceStoreProvider, VariableProviderWithQueryParams } from '@perses-dev/dashboards';
+import { DatasourceStoreProvider } from '@openpulse/shared/dashboards/src/context/DatasourceStoreProvider';
+import { VariableDefinition } from '@openpulse/shared/dashboards/src/model/VariableDefinition';
+import { VariableProviderWithQueryParams } from '@openpulse/shared/dashboards/src/context/VariableProvider/VariableProvider';
 import {
   PluginRegistry,
   TimeRangeProviderWithQueryParams,
@@ -23,19 +22,16 @@ import {
   VariableEditorForm,
   useInitialTimeRange,
 } from '@perses-dev/plugin-system';
-import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
-
+import { ReactElement, useMemo, useState } from 'react';
+import { getVariableProject, VariableType } from '@perses-dev/client';
 import { useDatasourceApi } from '../../model/datasource-api';
-import { useRemotePluginLoader } from '../../model/remote-plugin-loader';
 import { DeleteResourceDialog } from '../dialogs';
-import type { DrawerProps } from '../form-drawers';
+import { DrawerProps } from '../form-drawers';
+import { useRemotePluginLoader } from '../../model/remote-plugin-loader';
 
 interface VariableDrawerProps<T extends VariableType> extends DrawerProps<T> {
   variable: T;
 }
-
-const INITIAL_VARIABLE_DEFINITIONS: VariableDefinition[] = [];
 
 export function VariableDrawer<T extends VariableType>({
   variable,
@@ -60,11 +56,10 @@ export function VariableDrawer<T extends VariableType>({
   }, [variable]);
 
   const handleSave = (definition: VariableDefinition): void => {
-    const updatedVariable = structuredClone(variable);
-    updatedVariable.spec = definition;
-    updatedVariable.metadata.name = definition.spec.name;
+    variable.spec = definition;
+    variable.metadata.name = definition.spec.name;
     if (onSave) {
-      onSave(updatedVariable);
+      onSave(variable);
     }
   };
 
@@ -83,7 +78,7 @@ export function VariableDrawer<T extends VariableType>({
           <ValidationProvider>
             <DatasourceStoreProvider datasourceApi={datasourceApi} projectName={projectName}>
               <TimeRangeProviderWithQueryParams initialTimeRange={initialTimeRange}>
-                <VariableProviderWithQueryParams initialVariableDefinitions={INITIAL_VARIABLE_DEFINITIONS}>
+                <VariableProviderWithQueryParams initialVariableDefinitions={[]}>
                   <VariableEditorForm
                     initialVariableDefinition={variableDef}
                     action={action}

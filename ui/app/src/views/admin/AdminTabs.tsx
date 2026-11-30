@@ -12,50 +12,48 @@
 // limitations under the License.
 
 import { Box, Stack } from '@mui/material';
-import type {
+import { ReactElement, SyntheticEvent, useCallback, useMemo, useState } from 'react';
+import CodeJsonIcon from 'mdi-material-ui/CodeJson';
+import DatabaseIcon from 'mdi-material-ui/Database';
+import KeyIcon from 'mdi-material-ui/Key';
+import { useNavigate } from 'react-router-dom';
+import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
+import ShieldAccountIcon from 'mdi-material-ui/ShieldAccount';
+import ShieldIcon from 'mdi-material-ui/Shield';
+import AccountIcon from 'mdi-material-ui/Account';
+import {
   GlobalDatasourceResource,
   GlobalRoleBindingResource,
   GlobalRoleResource,
   GlobalSecretResource,
   GlobalVariableResource,
 } from '@perses-dev/client';
-import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import AccountIcon from 'mdi-material-ui/Account';
-import CodeJsonIcon from 'mdi-material-ui/CodeJson';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import KeyIcon from 'mdi-material-ui/Key';
-import ShieldIcon from 'mdi-material-ui/Shield';
-import ShieldAccountIcon from 'mdi-material-ui/ShieldAccount';
-import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
-
-import type { CRUDButtonProps } from '../../components/CRUDButton/CRUDButton';
-import { CRUDButton } from '../../components/CRUDButton/CRUDButton';
-import { DatasourceDrawer } from '../../components/datasource/DatasourceDrawer';
-import { RoleBindingDrawer } from '../../components/rolebindings/RoleBindingDrawer';
-import { RoleDrawer } from '../../components/roles/RoleDrawer';
-import { SecretDrawer } from '../../components/secrets/SecretDrawer';
-import { MenuLinkTab, MenuTabs, TabLabel, TabPanel } from '../../components/tabs';
+import { CRUDButton, CRUDButtonProps } from '../../components/CRUDButton/CRUDButton';
 import { VariableDrawer } from '../../components/variable/VariableDrawer';
-import { GlobalProject, useHasPermission } from '../../context/Authorization';
+import { useCreateGlobalVariableMutation, useGlobalVariableList } from '../../model/global-variable-client';
+import { DatasourceDrawer } from '../../components/datasource/DatasourceDrawer';
 import {
   useIsAuthEnabled,
   useIsGlobalDatasourceEnabled,
   useIsGlobalVariableEnabled,
   useIsReadonly,
 } from '../../context/Config';
-import { useCreateGlobalDatasourceMutation, useGlobalDatasourceList } from '../../model/global-datasource-client';
-import { useCreateGlobalRoleMutation, useGlobalRoleList } from '../../model/global-role-client';
+import { MenuTab, MenuTabs, TabLabel, TabPanel } from '../../components/tabs';
 import { useCreateGlobalRoleBindingMutation, useGlobalRoleBindingList } from '../../model/global-rolebinding-client';
-import { useCreateGlobalSecretMutation, useGlobalSecretList } from '../../model/global-secret-client';
-import { useCreateGlobalVariableMutation, useGlobalVariableList } from '../../model/global-variable-client';
-import { useUserList } from '../../model/user-client';
+import { useCreateGlobalRoleMutation, useGlobalRoleList } from '../../model/global-role-client';
+import { RoleDrawer } from '../../components/roles/RoleDrawer';
+import { RoleBindingDrawer } from '../../components/rolebindings/RoleBindingDrawer';
+import { GlobalProject, useHasPermission } from '../../context/Authorization';
 import { useIsMobileSize } from '../../utils/browser-size';
-import { GlobalDatasources } from './tabs/GlobalDatasources';
-import { GlobalRoleBindings } from './tabs/GlobalRoleBindings';
-import { GlobalRoles } from './tabs/GlobalRoles';
-import { GlobalSecrets } from './tabs/GlobalSecrets';
+import { useCreateGlobalSecretMutation, useGlobalSecretList } from '../../model/global-secret-client';
+import { SecretDrawer } from '../../components/secrets/SecretDrawer';
+import { useCreateGlobalDatasourceMutation, useGlobalDatasourceList } from '../../model/global-datasource-client';
+import { useUserList } from '../../model/user-client';
 import { GlobalVariables } from './tabs/GlobalVariables';
+import { GlobalDatasources } from './tabs/GlobalDatasources';
+import { GlobalSecrets } from './tabs/GlobalSecrets';
+import { GlobalRoles } from './tabs/GlobalRoles';
+import { GlobalRoleBindings } from './tabs/GlobalRoleBindings';
 import { Users } from './tabs/Users';
 
 const datasourcesTabIndex = 'datasources';
@@ -102,7 +100,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createGlobalDatasourceMutation],
+    [exceptionSnackbar, successSnackbar, createGlobalDatasourceMutation]
   );
 
   const handleGlobalRoleCreation = useCallback(
@@ -118,7 +116,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createGlobalRoleMutation],
+    [exceptionSnackbar, successSnackbar, createGlobalRoleMutation]
   );
 
   const handleGlobalRoleBindingCreation = useCallback(
@@ -134,7 +132,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createGlobalRoleBindingMutation],
+    [exceptionSnackbar, successSnackbar, createGlobalRoleBindingMutation]
   );
 
   const handleGlobalSecretCreation = useCallback(
@@ -150,7 +148,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createGlobalSecretMutation],
+    [exceptionSnackbar, successSnackbar, createGlobalSecretMutation]
   );
 
   const handleGlobalVariableCreation = useCallback(
@@ -158,7 +156,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
       createGlobalVariableMutation.mutate(variable, {
         onSuccess: (updatedVariable: GlobalVariableResource) => {
           successSnackbar(
-            `Global Variable ${getResourceExtendedDisplayName(updatedVariable)} has been successfully created`,
+            `Global Variable ${getResourceExtendedDisplayName(updatedVariable)} has been successfully created`
           );
           setVariableDrawerOpened(false);
         },
@@ -168,7 +166,7 @@ function TabButton({ index, ...props }: TabButtonProps): ReactElement {
         },
       });
     },
-    [exceptionSnackbar, successSnackbar, createGlobalVariableMutation],
+    [exceptionSnackbar, successSnackbar, createGlobalVariableMutation]
   );
 
   switch (index) {
@@ -360,9 +358,10 @@ export function AdminTabs(props: AdminTabsProps): ReactElement {
   const isGlobalDatasourceEnabled = useIsGlobalDatasourceEnabled();
   const isGlobalVariableEnabled = useIsGlobalVariableEnabled();
 
+  const navigate = useNavigate();
   const isMobileSize = useIsMobileSize();
 
-  const value = (initialTab ?? variablesTabIndex).toLowerCase();
+  const [value, setValue] = useState((initialTab ?? variablesTabIndex).toLowerCase());
 
   // Fetch counts for tab badges
   const { data: globalVariables } = useGlobalVariableList();
@@ -379,6 +378,10 @@ export function AdminTabs(props: AdminTabsProps): ReactElement {
   const hasGlobalVariableReadPermission = useHasPermission('read', GlobalProject, 'GlobalVariable');
   const hasUserReadPermission = useHasPermission('read', GlobalProject, 'User');
 
+  const handleChange = (event: SyntheticEvent, newTabIndex: string): void => {
+    setValue(newTabIndex);
+    navigate(`/admin/${newTabIndex}`);
+  };
   return (
     <Box sx={{ width: '100%' }}>
       <Stack
@@ -397,72 +400,67 @@ export function AdminTabs(props: AdminTabsProps): ReactElement {
       >
         <MenuTabs
           value={value}
+          onChange={handleChange}
           variant="scrollable"
           scrollButtons="auto"
           allowScrollButtonsMobile
           aria-label="Admin tabs"
         >
           {isGlobalVariableEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Global Variables" count={globalVariables?.length} />}
               icon={<CodeJsonIcon />}
               iconPosition="start"
               {...a11yProps(variablesTabIndex)}
               value={variablesTabIndex}
-              to={`/admin/${variablesTabIndex}`}
               disabled={!hasGlobalVariableReadPermission}
             />
           )}
           {isGlobalDatasourceEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Global Datasources" count={globalDatasources?.length} />}
               icon={<DatabaseIcon />}
               iconPosition="start"
               {...a11yProps(datasourcesTabIndex)}
               value={datasourcesTabIndex}
-              to={`/admin/${datasourcesTabIndex}`}
               disabled={!hasGlobalDatasourceReadPermission}
             />
           )}
-          <MenuLinkTab
+          <MenuTab
             label={<TabLabel label="Global Secrets" count={globalSecrets?.length} />}
             icon={<KeyIcon />}
             iconPosition="start"
             {...a11yProps(secretsTabIndex)}
             value={secretsTabIndex}
-            to={`/admin/${secretsTabIndex}`}
             disabled={!hasGlobalSecretReadPermission}
           />
           {isAuthEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Global Roles" count={globalRoles?.length} />}
               icon={<ShieldIcon />}
               iconPosition="start"
               {...a11yProps(roleBindingsTabIndex)}
               value={rolesTabIndex}
-              to={`/admin/${rolesTabIndex}`}
               disabled={!hasGlobalRoleReadPermission}
             />
           )}
           {isAuthEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Global Role Bindings" count={globalRoleBindings?.length} />}
               icon={<ShieldAccountIcon />}
               iconPosition="start"
               {...a11yProps(roleBindingsTabIndex)}
               value={roleBindingsTabIndex}
-              to={`/admin/${roleBindingsTabIndex}`}
               disabled={!hasGlobalRoleBindingReadPermission}
             />
           )}
           {isAuthEnabled && (
-            <MenuLinkTab
+            <MenuTab
               label={<TabLabel label="Users" count={users?.length} />}
               icon={<AccountIcon />}
               iconPosition="start"
               {...a11yProps(usersTabIndex)}
               value={usersTabIndex}
-              to={`/admin/${usersTabIndex}`}
               disabled={!hasUserReadPermission}
             />
           )}

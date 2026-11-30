@@ -11,31 +11,37 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { BoxProps } from '@mui/material';
-import { Box } from '@mui/material';
-import type { ReactElement } from 'react';
-
+import { Card, CardProps } from '@mui/material';
+import { ReactElement } from 'react';
+import { useDashboardList } from '../../../model/dashboard-client';
 import { DashboardList } from '../../../components/DashboardList/DashboardList';
 import { useIsEphemeralDashboardEnabled } from '../../../context/Config';
-import { useFolderList } from '../../../model/folder-client';
-import { useSearchDashboards } from '../../../model/search-client';
 
-interface ProjectDashboardsProps extends BoxProps {
+interface ProjectDashboardsProps extends CardProps {
   projectName: string;
+  hideToolbar?: boolean;
 }
-export function ProjectDashboards({ projectName, ...props }: ProjectDashboardsProps): ReactElement {
-  const { data, isPending } = useSearchDashboards(projectName);
-  const { data: folderList, isPending: isFolderListPending } = useFolderList({ project: projectName });
+export function ProjectDashboards({ projectName, hideToolbar, ...props }: ProjectDashboardsProps): ReactElement {
+  const { data, isLoading } = useDashboardList({ project: projectName });
   const isEphemeralDashboardEnabled = useIsEphemeralDashboardEnabled();
 
   return (
-    <Box {...props}>
+    <Card {...props}>
       <DashboardList
         dashboardList={data ?? []}
-        folderList={folderList ?? []}
-        isLoading={isPending || isFolderListPending}
+        hideToolbar={hideToolbar}
+        isLoading={isLoading}
+        initialState={{
+          columns: {
+            columnVisibilityModel: {
+              id: false,
+              project: false,
+              version: false,
+            },
+          },
+        }}
         isEphemeralDashboardEnabled={isEphemeralDashboardEnabled}
       />
-    </Box>
+    </Card>
   );
 }

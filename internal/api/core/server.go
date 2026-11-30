@@ -14,7 +14,7 @@
 package core
 
 import (
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	echoUtils "github.com/perses/common/echo"
 	"github.com/perses/perses/internal/api/core/middleware"
 	"github.com/perses/perses/internal/api/dependency"
@@ -36,15 +36,12 @@ import (
 	"github.com/perses/perses/internal/api/impl/v1/project"
 	"github.com/perses/perses/internal/api/impl/v1/role"
 	"github.com/perses/perses/internal/api/impl/v1/rolebinding"
-	"github.com/perses/perses/internal/api/impl/v1/schema"
-	"github.com/perses/perses/internal/api/impl/v1/search"
 	"github.com/perses/perses/internal/api/impl/v1/secret"
 	"github.com/perses/perses/internal/api/impl/v1/user"
 	"github.com/perses/perses/internal/api/impl/v1/variable"
 	"github.com/perses/perses/internal/api/impl/v1/view"
 	validateendpoint "github.com/perses/perses/internal/api/impl/validate"
 	"github.com/perses/perses/internal/api/route"
-	"github.com/perses/perses/internal/api/secretfile"
 	"github.com/perses/perses/internal/api/utils"
 	"github.com/perses/perses/pkg/model/api/config"
 	"github.com/sirupsen/logrus"
@@ -75,8 +72,6 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 		health.NewEndpoint(serviceManager.GetHealth()),
 		plugin.NewEndpoint(serviceManager.GetPlugin(), cfg.Plugin.EnableDev),
 		project.NewEndpoint(serviceManager.GetProject(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
-		schema.NewEndpoint(serviceManager.GetPlugin(), readonly),
-		search.NewEndpoint(serviceManager.GetIndex()),
 		secret.NewEndpoint(serviceManager.GetSecret(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
 		user.NewEndpoint(serviceManager.GetUser(), serviceManager.GetAuthorization(), cfg.Security.Authentication.DisableSignUp, readonly, caseSensitive, persistenceManager.GetPersesDAO()),
 		variable.NewEndpoint(cfg.Variable, serviceManager.GetVariable(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
@@ -94,7 +89,7 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 		)
 	}
 
-	authEndpoint, tokenRefresher, err := authendpoint.New(
+	authEndpoint, err := authendpoint.New(
 		persistenceManager.GetUser(),
 		serviceManager.GetJWT(),
 		serviceManager.GetAuthorization(),
@@ -108,17 +103,15 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 	apiEndpoints := []route.Endpoint{
 		configendpoint.New(cfg),
 		migrateendpoint.New(serviceManager.GetMigration()),
-		validateendpoint.New(cfg.Datasource, serviceManager.GetSchema(), serviceManager.GetDashboard(), serviceManager.GetProxyGuard()),
+		validateendpoint.New(serviceManager.GetSchema(), serviceManager.GetDashboard()),
 		authEndpoint,
 	}
 	return &api{
 		apiV1Endpoints: apiV1Endpoints,
 		apiEndpoints:   apiEndpoints,
 		proxyEndpoint: proxy.New(cfg.Datasource, persistenceManager.GetProject(), persistenceManager.GetDashboard(), persistenceManager.GetSecret(), persistenceManager.GetGlobalSecret(),
-			persistenceManager.GetDatasource(), persistenceManager.GetGlobalDatasource(), serviceManager.GetCrypto(),
-			secretfile.New(cfg.Security.SecretFileAllowedDirectories), serviceManager.GetProxyGuard(), serviceManager.GetAuthorization(),
-			tokenRefresher, cfg.OpenTelemetry.Enable),
-		authorizationMiddlware: serviceManager.GetAuthorization().Middleware(func(_ *echo.Context) bool {
+			persistenceManager.GetDatasource(), persistenceManager.GetGlobalDatasource(), serviceManager.GetCrypto(), serviceManager.GetAuthorization()),
+		authorizationMiddlware: serviceManager.GetAuthorization().Middleware(func(_ echo.Context) bool {
 			return !cfg.Security.EnableAuth
 		}),
 		apiPrefix: cfg.APIPrefix,

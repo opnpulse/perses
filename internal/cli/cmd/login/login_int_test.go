@@ -69,7 +69,7 @@ successfully logged in %s
 }
 
 func TestLoginOIDC(t *testing.T) {
-	providerServer, providerConfig := e2eframework.NewOIDCProviderTestServer(t, nil)
+	providerServer, providerConfig := e2eframework.NewOIDCProviderTestServer(t)
 	defer providerServer.Close()
 
 	conf := e2eframework.DefaultAuthConfig()

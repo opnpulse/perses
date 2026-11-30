@@ -26,6 +26,7 @@ import (
 	"github.com/perses/perses/pkg/model/api/config"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/spec/go/common"
+	"github.com/sirupsen/logrus"
 )
 
 func NewDiscovery(Name string, refreshInterval common.Duration, cfg *config.HTTPDiscovery, svc *service.ApplyService) (taskhelper.Helper, error) {
@@ -55,7 +56,8 @@ func (d *discovery) Execute(_ context.Context, _ context.CancelFunc) error {
 		Object(&result)
 
 	if err != nil {
-		return fmt.Errorf("failed to execute http discovery %q: %w", d.name, err)
+		logrus.Errorf("failed to execute http discovery %q: %v", d.name, err)
+		return nil
 	}
 	d.svc.Apply(result)
 	return nil

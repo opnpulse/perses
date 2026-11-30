@@ -19,7 +19,8 @@ import (
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/labstack/echo/v5"
+
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiInterface "github.com/perses/perses/internal/api/interface"
@@ -30,7 +31,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func ExtractParameters(ctx *echo.Context, caseSensitive bool) apiInterface.Parameters {
+func ExtractParameters(ctx echo.Context, caseSensitive bool) apiInterface.Parameters {
 	project := utils.GetProjectParameter(ctx)
 	name := utils.GetNameParameter(ctx)
 	owner := utils.GetOwnerParameter(ctx)
@@ -47,7 +48,7 @@ func ExtractParameters(ctx *echo.Context, caseSensitive bool) apiInterface.Param
 	}
 }
 
-func isJSONContentType(ctx *echo.Context) bool {
+func isJSONContentType(ctx echo.Context) bool {
 	contentType := ctx.Request().Header.Get(echo.HeaderContentType)
 	if len(contentType) == 0 {
 		return false
@@ -58,11 +59,11 @@ func isJSONContentType(ctx *echo.Context) bool {
 // Toolbox is an interface that defines the different methods that can be used in the different endpoint of the API.
 // This is a way to align the code of the different endpoints.
 type Toolbox[T api.Entity, K databaseModel.Query] interface {
-	Create(ctx *echo.Context, entity T) error
-	Update(ctx *echo.Context, entity T) error
-	Delete(ctx *echo.Context) error
-	Get(ctx *echo.Context) error
-	List(ctx *echo.Context, q K) error
+	Create(ctx echo.Context, entity T) error
+	Update(ctx echo.Context, entity T) error
+	Delete(ctx echo.Context) error
+	Get(ctx echo.Context) error
+	List(ctx echo.Context, q K) error
 }
 
 func New[T api.Entity, K api.Entity, V databaseModel.Query](service apiInterface.Service[T, K, V], authz authorization.Authorization, kind v1.Kind, caseSensitive bool, dao ...databaseModel.DAO) Toolbox[T, V] {
@@ -89,7 +90,7 @@ type toolbox[T api.Entity, K api.Entity, V databaseModel.Query] struct {
 
 // checkPermissionList will verify only the permission for the List method. As you can see, scope is hardcoded.
 // Use the generic checkPermission for any other purpose
-func (t *toolbox[T, K, V]) checkPermissionList(ctx *echo.Context, parameters apiInterface.Parameters, scope *role.Scope) error {
+func (t *toolbox[T, K, V]) checkPermissionList(ctx echo.Context, parameters apiInterface.Parameters, scope *role.Scope) error {
 	if !t.authz.IsEnabled() {
 		return nil
 	}
@@ -113,7 +114,7 @@ func (t *toolbox[T, K, V]) checkPermissionList(ctx *echo.Context, parameters api
 	return nil
 }
 
-func (t *toolbox[T, K, V]) checkPermission(ctx *echo.Context, entity api.Entity, parameters apiInterface.Parameters, action role.Action) error {
+func (t *toolbox[T, K, V]) checkPermission(ctx echo.Context, entity api.Entity, parameters apiInterface.Parameters, action role.Action) error {
 	if !t.authz.IsEnabled() {
 		return nil
 	}
@@ -154,7 +155,7 @@ func (t *toolbox[T, K, V]) checkPermission(ctx *echo.Context, entity api.Entity,
 	return nil
 }
 
-func (t *toolbox[T, K, V]) Create(ctx *echo.Context, entity T) error {
+func (t *toolbox[T, K, V]) Create(ctx echo.Context, entity T) error {
 	if err := t.bind(ctx, entity); err != nil {
 		return err
 	}
@@ -176,7 +177,7 @@ func (t *toolbox[T, K, V]) Create(ctx *echo.Context, entity T) error {
 	return ctx.JSON(http.StatusOK, newEntity)
 }
 
-func (t *toolbox[T, K, V]) Update(ctx *echo.Context, entity T) error {
+func (t *toolbox[T, K, V]) Update(ctx echo.Context, entity T) error {
 	if err := t.bind(ctx, entity); err != nil {
 		return err
 	}
@@ -199,7 +200,7 @@ func (t *toolbox[T, K, V]) Update(ctx *echo.Context, entity T) error {
 	return ctx.JSON(http.StatusOK, newEntity)
 }
 
-func (t *toolbox[T, K, V]) Delete(ctx *echo.Context) error {
+func (t *toolbox[T, K, V]) Delete(ctx echo.Context) error {
 	parameters := ExtractParameters(ctx, t.caseSensitive)
 	//if err := t.checkPermission(ctx, nil, parameters, role.DeleteAction); err != nil {
 	//	return err
@@ -214,7 +215,7 @@ func (t *toolbox[T, K, V]) Delete(ctx *echo.Context) error {
 	return ctx.NoContent(http.StatusNoContent)
 }
 
-func (t *toolbox[T, K, V]) Get(ctx *echo.Context) error {
+func (t *toolbox[T, K, V]) Get(ctx echo.Context) error {
 	parameters := ExtractParameters(ctx, t.caseSensitive)
 	//if err := t.checkPermission(ctx, nil, parameters, role.ReadAction); err != nil {
 	//	return err
@@ -231,7 +232,7 @@ func (t *toolbox[T, K, V]) Get(ctx *echo.Context) error {
 	return ctx.JSON(http.StatusOK, entity)
 }
 
-func (t *toolbox[T, K, V]) List(ctx *echo.Context, query V) error {
+func (t *toolbox[T, K, V]) List(ctx echo.Context, query V) error {
 	if err := ctx.Bind(query); err != nil {
 		return apiInterface.HandleBadRequestError(err.Error())
 	}
@@ -249,7 +250,7 @@ func (t *toolbox[T, K, V]) List(ctx *echo.Context, query V) error {
 	return ctx.JSON(http.StatusOK, list)
 }
 
-func (t *toolbox[T, K, V]) bind(ctx *echo.Context, entity api.Entity) error {
+func (t *toolbox[T, K, V]) bind(ctx echo.Context, entity api.Entity) error {
 	if !isJSONContentType(ctx) {
 		return apiInterface.UnsupportedMediaType
 	}
@@ -263,7 +264,7 @@ func (t *toolbox[T, K, V]) bind(ctx *echo.Context, entity api.Entity) error {
 	return nil
 }
 
-func (t *toolbox[T, K, V]) validateMetadata(ctx *echo.Context, metadata api.Metadata) error {
+func (t *toolbox[T, K, V]) validateMetadata(ctx echo.Context, metadata api.Metadata) error {
 	switch met := metadata.(type) {
 	case *v1.Metadata:
 		return t.validateMetadataVersusParameter(ctx, utils.ParamName, &met.Name)
@@ -283,7 +284,7 @@ func (t *toolbox[T, K, V]) validateMetadata(ctx *echo.Context, metadata api.Meta
 //   - Else
 //   - If the values are not matching return an error => KO
 //   - Else => OK
-func (t *toolbox[T, K, V]) validateMetadataVersusParameter(ctx *echo.Context, paramName string, metadataValue *string) error {
+func (t *toolbox[T, K, V]) validateMetadataVersusParameter(ctx echo.Context, paramName string, metadataValue *string) error {
 	paramValue := ctx.Param(paramName)
 	if !t.caseSensitive {
 		paramValue = strings.ToLower(paramValue)
@@ -301,7 +302,7 @@ func (t *toolbox[T, K, V]) validateMetadataVersusParameter(ctx *echo.Context, pa
 	return nil
 }
 
-func (t *toolbox[T, K, V]) getUserIDAndType(ctx *echo.Context) (int64, string, error) {
+func (t *toolbox[T, K, V]) getUserIDAndType(ctx echo.Context) (int64, string, error) {
 	owner, ok := ctx.Get("owner").(*v1.User)
 	if ok {
 		userID, userType, err := t.dao.GetIDAndType(v1.NewMetadata(owner.Metadata.Name))
@@ -364,7 +365,7 @@ func (t *toolbox[T, K, V]) getUserIDAndType(ctx *echo.Context) (int64, string, e
 	return userID, userType, nil
 }
 
-func (t *toolbox[T, K, V]) getOwnerID(ctx *echo.Context) (int64, error) {
+func (t *toolbox[T, K, V]) getOwnerID(ctx echo.Context) (int64, error) {
 	_, _, err := t.getUserIDAndType(ctx)
 	if err != nil {
 		return 0, err
@@ -373,7 +374,7 @@ func (t *toolbox[T, K, V]) getOwnerID(ctx *echo.Context) (int64, error) {
 	return 0, nil
 }
 
-func (t *toolbox[T, K, V]) setValuesToEntity(ctx *echo.Context, parameters *apiInterface.Parameters, entity T) error {
+func (t *toolbox[T, K, V]) setValuesToEntity(ctx echo.Context, parameters *apiInterface.Parameters, entity T) error {
 	if entity.GetKind() != string(v1.KindUser) {
 		userID, _, err := t.getUserIDAndType(ctx)
 		if err != nil {
@@ -413,7 +414,7 @@ func (t *toolbox[T, K, V]) setValuesToEntity(ctx *echo.Context, parameters *apiI
 	return nil
 }
 
-func (t *toolbox[T, K, V]) setValuesToParameters(ctx *echo.Context, parameters *apiInterface.Parameters) error {
+func (t *toolbox[T, K, V]) setValuesToParameters(ctx echo.Context, parameters *apiInterface.Parameters) error {
 	userID, _, err := t.getUserIDAndType(ctx)
 	if err != nil {
 		return err

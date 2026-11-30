@@ -19,7 +19,6 @@ import { ReactElement, useMemo } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useImportantDashboardList } from '../../model/dashboard-client';
 import { useConfig } from '../../model/config-client';
-import { flattenImportantDashboards } from '../../context/Config';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { acCardSx } from '../../utils/ac-tokens';
 import { SectionTitle } from './SectionTitle';
@@ -30,7 +29,7 @@ export function ImportantDashboards(): ReactElement {
 
   const dashboardList = useMemo(() => dashboards ?? [], [dashboards]);
 
-  const hasImportantDashboardsConfig = config !== undefined && flattenImportantDashboards(config).length > 0;
+  const hasImportantDashboardsConfig = Boolean(config?.frontend.important_dashboards?.length);
 
   if (!hasImportantDashboardsConfig) {
     return <></>;

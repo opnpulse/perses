@@ -16,7 +16,7 @@ package proxy
 import (
 	"fmt"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/utils"
@@ -26,22 +26,20 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// proxyGlobalDatasource forwards the request to the datasource.
-// transportKey must be empty for an unsaved datasource, so its transport is not cached.
-func (e *endpoint) proxyGlobalDatasource(ctx *echo.Context, datasourceName, transportKey string, spec datasource.Spec, retrieveSecret func(name string) (*v1.SecretSpec, error)) error {
+func (e *endpoint) proxyGlobalDatasource(ctx echo.Context, datasourceName string, spec datasource.Spec, retrieveSecret func(name string) (*v1.SecretSpec, error)) error {
 	path := ctx.Param("*")
 
-	pr, err := e.newProxy(datasourceName, "", transportKey, spec, path, retrieveSecret)
+	pr, err := newProxy(datasourceName, "", spec, path, e.crypto, retrieveSecret)
 	if err != nil {
 		return err
 	}
-	return pr.Serve(ctx)
+	return pr.serve(ctx)
 }
 
-func (e *endpoint) proxyUnsavedGlobalDatasource(ctx *echo.Context) error {
+func (e *endpoint) proxyUnsavedGlobalDatasource(ctx echo.Context) error {
 	body := &unsavedProxyBody{}
 	if err := ctx.Bind(body); err != nil {
-		return handleBindError(err)
+		return err
 	}
 
 	if err := e.checkPermission(ctx, v1.WildcardProject, role.GlobalDatasourceScope, role.CreateAction); err != nil {
@@ -55,7 +53,7 @@ func (e *endpoint) proxyUnsavedGlobalDatasource(ctx *echo.Context) error {
 		dtsName = body.Spec.Display.Name
 	}
 
-	return e.proxyGlobalDatasource(ctx, dtsName, "", body.Spec, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyGlobalDatasource(ctx, dtsName, body.Spec, func(name string) (*v1.SecretSpec, error) {
 		if err := e.checkPermission(ctx, v1.WildcardProject, role.GlobalSecretScope, role.ReadAction); err != nil {
 			return nil, err
 		}
@@ -63,7 +61,7 @@ func (e *endpoint) proxyUnsavedGlobalDatasource(ctx *echo.Context) error {
 	})
 }
 
-func (e *endpoint) proxySavedGlobalDatasource(ctx *echo.Context) error {
+func (e *endpoint) proxySavedGlobalDatasource(ctx echo.Context) error {
 	if err := e.checkPermission(ctx, v1.WildcardProject, role.GlobalDatasourceScope, role.ReadAction); err != nil {
 		return err
 	}
@@ -74,7 +72,7 @@ func (e *endpoint) proxySavedGlobalDatasource(ctx *echo.Context) error {
 		return err
 	}
 
-	return e.proxyGlobalDatasource(ctx, dts.Metadata.Name, globalTransportKey(dts.Metadata.Name), dts.Spec, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyGlobalDatasource(ctx, dts.Metadata.Name, dts.Spec, func(name string) (*v1.SecretSpec, error) {
 		return e.getGlobalSecret(dtsName, name)
 	})
 }

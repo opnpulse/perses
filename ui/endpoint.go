@@ -15,23 +15,19 @@ package ui
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
 	"mime"
 	"net/http"
 	"net/http/httputil"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
-	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	echoUtils "github.com/perses/common/echo"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/plugin"
@@ -44,23 +40,7 @@ import (
 
 var pluginPathRegex = regexp.MustCompile(`^/plugins/[^/]+`)
 
-// hashedAssetRegex matches bundler output whose filename embeds a content hash, e.g.:
-//   - JS/CSS bundles: main.f55169be.js, 463.85c2cbf6.css, TimeSeriesChart.b9caac04.js
-//   - fonts/images emitted by the plugins (rsbuild): inter-latin-600-normal.ce0f5f43.woff2
-//   - fonts/images emitted by the app (rspack `[hash][ext]`): ef6d3f52c547a6e3.woff2
-//
-// The content of such a file never changes for a given name, so it can be cached by browsers "forever".
-var hashedAssetRegex = regexp.MustCompile(`(^[0-9a-fA-F]{16,}|\.[0-9a-fA-F]{8,})\.(m?js|css|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif)$`)
-
-const (
-	prefixPathPlaceholder = "PREFIX_PATH_PLACEHOLDER"
-	// cacheControlImmutable is used for content-hashed assets: the browser can reuse them for a year
-	// without ever asking the server again, even on a page reload (for browsers honoring `immutable`).
-	cacheControlImmutable = "public, max-age=31536000, immutable"
-	// cacheControlRevalidate allows the browser to store the response but forces it to revalidate
-	// (conditional request, answered with 304 when unchanged) before reusing it.
-	cacheControlRevalidate = "no-cache"
-)
+const prefixPathPlaceholder = "PREFIX_PATH_PLACEHOLDER"
 
 var (
 	asts        = http.FS(assets.New(embedFS))
@@ -79,21 +59,15 @@ var (
 
 type frontend struct {
 	echoUtils.Register
-	apiPrefix string
-	// contentSecurityPolicy is the Content-Security-Policy sent with the HTML pages. It's empty when it's disabled.
-	contentSecurityPolicy string
-	pluginService         plugin.Plugin
+	apiPrefix     string
+	pluginService plugin.Plugin
 }
 
 func NewPersesFrontend(cfg config.Config, pluginService plugin.Plugin) echoUtils.Register {
-	f := &frontend{
+	return &frontend{
 		apiPrefix:     cfg.APIPrefix,
 		pluginService: pluginService,
 	}
-	if !cfg.Security.ContentSecurityPolicy.Disable {
-		f.contentSecurityPolicy = cfg.Security.ContentSecurityPolicy.Policy
-	}
-	return f
 }
 
 func (f *frontend) RegisterRoute(e *echo.Echo) {
@@ -109,7 +83,7 @@ func (f *frontend) RegisterRoute(e *echo.Echo) {
 	e.GET(f.apiPrefix+"/plugins/*", f.servePluginFiles)
 }
 
-func (f *frontend) servePluginFiles(c *echo.Context) error {
+func (f *frontend) servePluginFiles(c echo.Context) error {
 	// We are going to serve a plugin from a dev environment, let's set up the proxy to redirect the traffic.
 	req := c.Request()
 
@@ -133,7 +107,7 @@ func (f *frontend) servePluginFiles(c *echo.Context) error {
 	devEnvironment := loaded.DevEnvironment
 	if devEnvironment == nil {
 		// In that case, we need to read the requested files from the file system.
-		// The local path of the requested file is resolved to verify it is in the plugin directory.
+		// The first thing to do is to replace the URL path with the local path of the plugin.
 		localPath := filepath.Join(loaded.LocalPath, filepath.FromSlash(relPath))
 
 		// Ensure the resolved path is contained within the plugin's directory
@@ -149,19 +123,7 @@ func (f *frontend) servePluginFiles(c *echo.Context) error {
 		// Without it, browsers perform "MIME sniffing". For example, a file served as text/plain could be sniffed as text/html and executed as HTML, which could open the door to XSS attacks.
 		// See https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Content-Type-Options
 		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-		// Plugin bundles built with rsbuild/module federation are content-hashed (e.g. __mf/js/main.f55169be.js),
-		// so they can be cached indefinitely. Everything else (mf-manifest.json, schemas, ...) has a stable name
-		// and must be revalidated. The file is served with http.ServeContent, which sets Last-Modified and honors
-		// If-Modified-Since / Range requests, so revalidation is answered with a cheap 304.
-		if isHashedAsset(relPath) {
-			c.Response().Header().Set("Cache-Control", cacheControlImmutable)
-		} else {
-			c.Response().Header().Set("Cache-Control", cacheControlRevalidate)
-		}
-		// The file is opened from a file system rooted at the plugin directory instead of using its absolute path,
-		// because echo v5 only serves with c.File the absolute paths located under the working directory.
-		// In the container image, the plugins are in /etc/perses/plugins while the working directory is /perses.
-		return echo.StaticFileHandler(relPath, os.DirFS(loaded.LocalPath))(c)
+		return c.File(localPath)
 	}
 	// Otherwise, it means we are in a dev environment, and we need to proxy the request to the dev server.
 	// When developing a plugin, you will be able to serve the files of the plugin using a dev server (with rsbuild).
@@ -184,17 +146,17 @@ func (f *frontend) servePluginFiles(c *echo.Context) error {
 	if proxyErr != nil {
 		// we need to wrap the error with an Echo Error,
 		// otherwise the error will be hidden by the middleware "middleware.HandleError".
-		// If there is an error and the status code doesn't match the error, then let's use a default one.
-		status := http.StatusInternalServerError
-		if resp, unwrapErr := echo.UnwrapResponse(res); unwrapErr == nil && resp.Status >= 400 {
-			status = resp.Status
+		status := res.Status
+		if status < 400 {
+			// if there is an error and the status code doesn't match the error, then let's use a default one
+			status = 500
 		}
 		return echo.NewHTTPError(status, proxyErr.Error())
 	}
 	return nil
 }
 
-func proxyPrepareRequest(c *echo.Context, devEnvironment *v1.PluginInDevelopment) error {
+func proxyPrepareRequest(c echo.Context, devEnvironment *v1.PluginInDevelopment) error {
 	req := c.Request()
 	// We have to modify the HOST of the request to match the host of the targetURL
 	// So far I'm not sure to understand exactly why. However, if you are going to remove it, be sure of what you are doing.
@@ -217,7 +179,7 @@ func proxyPrepareRequest(c *echo.Context, devEnvironment *v1.PluginInDevelopment
 // This is the only way to ensure that every asset is served with the proper prefix path.
 // So, at runtime, we need to open the JS files and then replace the placeholder with the actual API prefix.
 func (f *frontend) assetHandler() echo.HandlerFunc {
-	return func(c *echo.Context) error {
+	return func(c echo.Context) error {
 		fileName := c.Request().URL.Path
 		assetFile, err := asts.Open(fileName)
 		if err != nil {
@@ -230,65 +192,21 @@ func (f *frontend) assetHandler() echo.HandlerFunc {
 		defer assetFile.Close() //nolint:errcheck
 		data, err := io.ReadAll(assetFile)
 		if err != nil {
-			logrus.WithError(err).Errorf("Error reading the file %s", fileName)
+			logrus.WithError(err).Error("Error reading React index.html")
 			return apiinterface.HandleError(err)
 		}
 		if strings.Contains(fileName, ".js") || strings.Contains(fileName, ".css") {
 			data = bytes.ReplaceAll(data, []byte(prefixPathPlaceholder), []byte(f.apiPrefix))
 		}
-		if isHashedAsset(fileName) {
-			// The build pipeline names JS/CSS bundles with a content hash (e.g. main.<hash>.js), so a
-			// given filename's content never changes and it is safe to cache for a long time.
-			c.Response().Header().Set("Cache-Control", cacheControlImmutable)
-		} else {
-			// Other assets (favicon, images, fonts with a stable name...) may change between releases,
-			// so the browser has to revalidate them. Thanks to the ETag, this costs a 304 and not a full download.
-			c.Response().Header().Set("Cache-Control", cacheControlRevalidate)
-		}
 		contentType := mime.TypeByExtension(filepath.Ext(fileName))
 		if contentType == "" {
 			contentType = http.DetectContentType(data)
 		}
-		return f.serveContent(c, fileName, contentType, data)
+		c.Response().Header().Set("Content-Type", contentType)
+		c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+		_, err = c.Response().Write(data)
+		return apiinterface.HandleError(err)
 	}
-}
-
-// serveContent writes the given in-memory content, adding the headers that make the response cacheable
-// and revalidate by browsers:
-//   - an ETag computed from the actual bytes sent (after placeholder substitution), so a conditional request
-//     (If-None-Match) is answered with 304 Not Modified instead of the full body.
-//   - X-Content-Type-Options: nosniff to prevent MIME sniffing.
-//
-// An HTML page also gets the Content-Security-Policy header, when it's enabled: the policy only applies to documents.
-// The policy is part of the ETag of the page, as a browser keeps the policy of the page it cached when the revalidation
-// is answered with a 304 that doesn't have the header (e.g. once the policy is disabled).
-//
-// It relies on http.ServeContent, which handles conditional requests (If-None-Match / If-Modified-Since),
-// HEAD requests and Range requests for us.
-func (f *frontend) serveContent(c *echo.Context, name string, contentType string, data []byte) error {
-	isHTML := strings.HasPrefix(contentType, "text/html")
-	hash := sha256.New()
-	hash.Write(data)
-	if isHTML {
-		hash.Write([]byte(f.contentSecurityPolicy))
-	}
-	sum := hash.Sum(nil)
-	header := c.Response().Header()
-	header.Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
-	header.Set("Content-Type", contentType)
-	header.Set("X-Content-Type-Options", "nosniff")
-	if isHTML && len(f.contentSecurityPolicy) > 0 {
-		header.Set("Content-Security-Policy", f.contentSecurityPolicy)
-	}
-	// The zero modtime tells ServeContent not to emit Last-Modified: the embedded FS has no meaningful
-	// modification time, and the ETag is a stronger validator anyway.
-	http.ServeContent(c.Response(), c.Request(), name, time.Time{}, bytes.NewReader(data))
-	return nil
-}
-
-// isHashedAsset returns true when the file name embeds a content hash generated by the bundler.
-func isHashedAsset(name string) bool {
-	return hashedAssetRegex.MatchString(path.Base(name))
 }
 
 // routerMiddleware is here to serve properly the React app.
@@ -318,7 +236,7 @@ func isHashedAsset(name string) bool {
 // - /api/v1/foo will be served by the last route.
 func (f *frontend) routerMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
+		return func(c echo.Context) error {
 			for _, route := range reactRoutes {
 				if !strings.HasPrefix(c.Request().URL.Path, f.apiPrefix+route) {
 					continue
@@ -330,7 +248,7 @@ func (f *frontend) routerMiddleware() echo.MiddlewareFunc {
 	}
 }
 
-func (f *frontend) serveASTFiles(c *echo.Context) error {
+func (f *frontend) serveASTFiles(c echo.Context) error {
 	fileOpened, err := asts.Open("/app/dist/index.html")
 	if err != nil {
 		logrus.WithError(err).Error("Unable to open the React index.html")
@@ -343,11 +261,10 @@ func (f *frontend) serveASTFiles(c *echo.Context) error {
 		return apiinterface.HandleError(err)
 	}
 	idx = bytes.ReplaceAll(idx, []byte(prefixPathPlaceholder), []byte(f.apiPrefix))
-	// index.html references the current hashed JS/CSS bundle filenames, so it must always be
-	// revalidated to avoid serving a stale page that points at assets no longer being served.
-	// With the ETag set by serveContent, the revalidation is answered with a 304 when nothing changed.
-	c.Response().Header().Set("Cache-Control", cacheControlRevalidate)
-	return f.serveContent(c, "index.html", "text/html; charset=utf-8", idx)
+	c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
+	c.Response().Header().Set("X-Content-Type-Options", "nosniff")
+	_, err = c.Response().Write(idx)
+	return apiinterface.HandleError(err)
 }
 
 // parsePluginPath parses a URL path of the form:

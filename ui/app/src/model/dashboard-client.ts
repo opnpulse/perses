@@ -169,15 +169,12 @@ export function useImportantDashboardList(project?: string): {
   const importantDashboards = useMemo(() => {
     const result: DashboardResource[] = [];
     importantDashboardSelectors.forEach((selector) => {
-      (dashboards ?? []).forEach((dashboard) => {
-        // A selector without a dashboard selects every dashboard of the project.
-        const isSelected =
-          selector.project === dashboard.metadata.project &&
-          (selector.dashboard === undefined || selector.dashboard === dashboard.metadata.name);
-        if (isSelected && !result.includes(dashboard)) {
-          result.push(dashboard);
-        }
-      });
+      const dashboard = (dashboards ?? []).find(
+        (dashboard) => selector.project === dashboard.metadata.project && selector.dashboard === dashboard.metadata.name
+      );
+      if (dashboard) {
+        result.push(dashboard);
+      }
     });
     return result;
   }, [dashboards, importantDashboardSelectors]);

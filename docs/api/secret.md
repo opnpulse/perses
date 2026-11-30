@@ -61,8 +61,7 @@ passwordFile: <filename> # Optional
 ```yaml
 type: <string> | default = "Bearer" # Optional
 
-# The HTTP credentials like a Bearer token.
-# One of credentials or credentialsFile is required, and they are mutually exclusive.
+# The HTTP credentials like a Bearer token
 credentials: <string> # Optional
 credentialsFile: <filename> # Optional
 ```

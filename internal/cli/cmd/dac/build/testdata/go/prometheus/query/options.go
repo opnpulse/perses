@@ -14,10 +14,9 @@
 package query
 
 import (
-	"strings"
 	"time"
 
-	promDatasource "dac/prometheus/datasource"
+	promDatasource "github.com/perses/plugins/prometheus/sdk/go/datasource"
 	"github.com/perses/spec/go/common"
 )
 
@@ -30,15 +29,7 @@ func Expr(expr string) Option {
 
 func Datasource(datasourceName string) Option {
 	return func(builder *Builder) error {
-		if strings.HasPrefix(datasourceName, "$") {
-			sel, err := promDatasource.VariableSelector(datasourceName)
-			if err != nil {
-				return err
-			}
-			builder.Datasource = sel
-		} else {
-			builder.Datasource = promDatasource.Selector(datasourceName)
-		}
+		builder.Datasource = promDatasource.Selector(datasourceName)
 		return nil
 	}
 }

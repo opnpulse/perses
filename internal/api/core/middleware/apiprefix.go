@@ -14,22 +14,17 @@
 package middleware
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 )
 
 func HandleAPIPrefix(apiPrefix string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
+		return func(c echo.Context) error {
 			if !strings.HasPrefix(c.Request().URL.Path, apiPrefix) {
-				target := apiPrefix + c.Request().URL.Path
-				if c.Request().URL.RawQuery != "" {
-					target = fmt.Sprintf("%s?%s", target, c.Request().URL.RawQuery)
-				}
-				return c.Redirect(http.StatusFound, target)
+				return c.Redirect(http.StatusFound, apiPrefix+c.Request().URL.Path)
 			}
 			return next(c)
 		}

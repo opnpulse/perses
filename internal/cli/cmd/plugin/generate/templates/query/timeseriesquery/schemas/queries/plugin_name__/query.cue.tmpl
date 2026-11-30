@@ -2,15 +2,12 @@ package model
 
 import (
 	"strings"
-
-	"github.com/perses/shared/cue/common"
 )
 
 kind: "{{ .PluginPascalName }}"
 spec: close({
-	datasource?: =~common.#variableSyntaxRegex | close({
-		kind:  "YourDatasourceKind"
-		name?: string
-	})
-	query: strings.MinRunes(1)
+	datasource?: {
+		kind: "YourDatasourceKind"
+	}
+	query:             strings.MinRunes(1)
 })

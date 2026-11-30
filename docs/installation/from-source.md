@@ -7,9 +7,9 @@ and run the Perses dashboard project on your local machine.
 
 To build the Perses project from source you need minimum versions of the following:
 
-- GO v1.27.2+
-- Node v24+
-- NPM v11+
+- GO v1.23+
+- Node v22+
+- NPM v10+
 
 ## Downloading the source
 
@@ -60,7 +60,7 @@ To start the server you just built:
 \___/                 \_|  \___|_|  |___/\___||___/  [PERSES_VERSION]
 __________________________________________________________
 
-INFO[2025-01-04T11:40:04Z] http server started on [::]:8080
+⇨ http server started on [::]:8080
 ```
 
 If you are interested in exploring how to configure your Perses server, please see the

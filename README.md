@@ -14,7 +14,7 @@
 
 ## Overview
 
-Perses is first and foremost a dashboard tool that you can use to display a variety of observability data. It supports all four observability pillars through Prometheus metrics, Tempo traces, Loki for logs, and Pyroscope for profiling, with several technologies per signal. Additionally, there are many other datasources that Perses supports through plugins, which can be referenced on the [Datasources documentation page](https://perses.dev/perses/docs/concepts/datasource/). As the project continues to evolve, it will expand support for additional tools to give users even more flexibility and insight.
+Perses is first and foremost a dashboard tool that you can use to display a variety of observability data. It currently supports Prometheus metrics, Tempo traces, Loki for logs, Pyroscope for profiling, bringing together all four observability pillars in one place. As the project continues to evolve, it will expand support for additional tools to give users even more flexibility and insight.
 
 Perses is a [Cloud Native Computing Foundation](https://cncf.io) sandbox project.
 
@@ -40,7 +40,7 @@ We are providing an online demo available at **https://demo.perses.dev**, where 
    * The data model reached a stable point, and we are providing multiple panel types that should cover most of the monitoring & tracing use cases.
    * Authentication and authorization are available.
 2. On the GitOps aspect:
-   * We provide a CLI that helps to interact with the API. A short doc is available [here](./docs/cli.md)
+   * We provide a CLI that helps interacting with the API. A short doc is available [here](./docs/cli.md)
    * Two SDKs (in Golang and in Cuelang) are available for coding dashboards. See [Dashboard-as-Code](./docs/dac/getting-started.md) guide.
      These SDKs will likely evolve based on the feedback we receive. However, changes are expected to focus on adding utility functions rather than introducing breaking changes.
 3. A plugin architecture:
@@ -92,7 +92,7 @@ We have [a Homebrew tap](https://github.com/perses/homebrew-tap) so macOS and Li
 
 To build Perses from source code, You need:
 
-- Go [version 1.26 or greater](https://golang.org/doc/install).
+- Go [version 1.23 or greater](https://golang.org/doc/install).
 - NodeJS [version 22 or greater](https://nodejs.org/).
 - npm [version 10 or greater](https://www.npmjs.com/).
 

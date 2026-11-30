@@ -11,8 +11,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import rspack from '@rspack/core';
 import { ReactRefreshRspackPlugin } from '@rspack/plugin-react-refresh';
@@ -21,18 +19,6 @@ import { defineConfig } from '@rspack/cli';
 
 const isDev = process.env.NODE_ENV === 'development';
 const isSharedDev = isDev && process.env.SHARED_DEV === 'true';
-
-// loader.js is loaded by index.html as is, outside of the app bundle (see the file for the details). Its name embeds a
-// hash of its content, so the browsers cache it like the bundles of the app instead of revalidating it on each page load.
-const loaderHash = createHash('sha256')
-  .update(readFileSync(resolve(import.meta.dirname, 'loader.js')))
-  .digest('hex')
-  .slice(0, 16);
-const loaderFile = `loader.${loaderHash}.js`;
-
-// The default Content-Security-Policy of the Perses server (DefaultContentSecurityPolicy in
-// pkg/model/api/config/security.go). The dev server sends it too, so the violations show up during the development.
-const defaultContentSecurityPolicy = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'self'";
 
 // When SHARED_DEV=true, resolve shared packages from an adjacent perses/shared checkout (see that repo for linking instructions).
 const sharedPackagesPath = process.env.SHARED_PACKAGES_PATH ?? resolve(import.meta.dirname, '../../../shared');
@@ -153,7 +139,6 @@ export default defineConfig({
         liveReload: false,
         port: parseInt(process.env.PORT ?? '3000'),
         allowedHosts: 'all',
-        headers: { 'Content-Security-Policy': defaultContentSecurityPolicy },
         proxy: [
           {
             context: ['/api', '/proxy', '/plugins'],
@@ -178,7 +163,6 @@ export default defineConfig({
     new rspack.HtmlRspackPlugin({
       template: './index.html',
       publicPath: isDev ? '/' : 'PREFIX_PATH_PLACEHOLDER/',
-      templateParameters: { loaderFile },
     }),
     new rspack.CopyRspackPlugin({
       patterns: [
@@ -186,11 +170,6 @@ export default defineConfig({
           from: 'src/locales',
           to: 'locales',
           noErrorOnMissing: true,
-        },
-        // Loaded by index.html, see loaderFile.
-        {
-          from: 'loader.js',
-          to: loaderFile,
         },
       ],
     }),

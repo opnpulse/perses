@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"github.com/perses/perses/internal/api/crypto"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/accesstoken"
@@ -121,7 +121,7 @@ func (n *native) IsNativeAuthz() bool {
 	return true
 }
 
-func (n *native) GetUser(ctx *echo.Context) (any, error) {
+func (n *native) GetUser(ctx echo.Context) (any, error) {
 	// Context can be nil when the function is called outside the request context.
 	// For example, the provisioning service is calling every service without any context.
 	if ctx == nil {
@@ -148,7 +148,7 @@ func (n *native) GetUser(ctx *echo.Context) (any, error) {
 	return usr, nil
 }
 
-func (n *native) GetUsername(ctx *echo.Context) (string, error) {
+func (n *native) GetUsername(ctx echo.Context) (string, error) {
 	usr, err := n.GetUser(ctx)
 	if err != nil {
 		return "", err
@@ -159,13 +159,13 @@ func (n *native) GetUsername(ctx *echo.Context) (string, error) {
 	return usr.(*v1.User).Metadata.Name, nil
 }
 
-func (n *native) GetProviderInfo(_ *echo.Context) (crypto.ProviderInfo, error) {
+func (n *native) GetProviderInfo(_ echo.Context) (crypto.ProviderInfo, error) {
 	// The native provider here resolves an actual *v1.User from an ACE cookie or access token
 	// rather than decoding provider metadata from a JWT, so there is no provider info to report.
 	return crypto.ProviderInfo{}, nil
 }
 
-func (n *native) GetPublicUser(ctx *echo.Context) (*v1.PublicUser, error) {
+func (n *native) GetPublicUser(ctx echo.Context) (*v1.PublicUser, error) {
 	username, err := n.GetUsername(ctx)
 	if err != nil {
 		return nil, err
@@ -179,10 +179,10 @@ func (n *native) GetPublicUser(ctx *echo.Context) (*v1.PublicUser, error) {
 	return v1.NewPublicUser(user), nil
 }
 
-// Middleware2 attaches AceUser into *echo.Context and rejects if not authenticated
+// Middleware2 attaches AceUser into echo.Context and rejects if not authenticated
 func (n *native) Middleware(skipper middleware.Skipper) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
+		return func(c echo.Context) error {
 			if skipper != nil && skipper(c) {
 				return next(c)
 			}
@@ -258,7 +258,7 @@ func (n *native) Middleware(skipper middleware.Skipper) echo.MiddlewareFunc {
 //func (n *native) Middleware(skipper middleware.Skipper) echo.MiddlewareFunc {
 //	jwtMiddlewareConfig := echojwt.Config{
 //		Skipper: skipper,
-//		BeforeFunc: func(c *echo.Context) {
+//		BeforeFunc: func(c echo.Context) {
 //			// Merge the JWT cookies if they exist to create the token,
 //			// and then set the header Authorization with the complete token.
 //			payloadCookie, err := c.Cookie(crypto.CookieKeyJWTPayload)
@@ -273,7 +273,7 @@ func (n *native) Middleware(skipper middleware.Skipper) echo.MiddlewareFunc {
 //			}
 //			c.Request().Header.Set("Authorization", fmt.Sprintf("Bearer %s.%s", payloadCookie.Value, signatureCookie.Value))
 //		},
-//		NewClaimsFunc: func(_ *echo.Context) jwt.Claims {
+//		NewClaimsFunc: func(_ echo.Context) jwt.Claims {
 //			return &jwt.RegisteredClaims{}
 //		},
 //		SigningMethod: jwt.SigningMethodHS512.Name,
@@ -325,7 +325,7 @@ func loginWithAceCookie(req *http.Request) (*AceUser, error) {
 	return &user, nil
 }
 
-func (n *native) GetUserProjects(ctx *echo.Context, requestAction v1Role.Action, requestScope v1Role.Scope) ([]string, error) {
+func (n *native) GetUserProjects(ctx echo.Context, requestAction v1Role.Action, requestScope v1Role.Scope) ([]string, error) {
 	if listHasPermission(n.guestPermissions, requestAction, requestScope) {
 		return []string{v1.WildcardProject}, nil
 	}
@@ -355,7 +355,7 @@ func (n *native) GetUserProjects(ctx *echo.Context, requestAction v1Role.Action,
 	return projects, nil
 }
 
-func (n *native) HasPermission(ctx *echo.Context, requestAction v1Role.Action, requestProject string, requestScope v1Role.Scope) bool {
+func (n *native) HasPermission(ctx echo.Context, requestAction v1Role.Action, requestProject string, requestScope v1Role.Scope) bool {
 	// If the context is nil, it means the function is called internally without a request context.
 	// And in this case, we assume we want to bypass the authorization check.
 	if ctx == nil {
@@ -387,11 +387,11 @@ func (n *native) HasPermission(ctx *echo.Context, requestAction v1Role.Action, r
 }
 
 // For native auth, creating a project requires a global permission.
-func (n *native) HasCreateProjectPermission(ctx *echo.Context, projectName string) bool {
+func (n *native) HasCreateProjectPermission(ctx echo.Context, projectName string) bool {
 	return n.HasPermission(ctx, v1Role.CreateAction, v1.WildcardProject, v1Role.ProjectScope)
 }
 
-func (n *native) GetPermissions(ctx *echo.Context) (map[string][]*v1Role.Permission, error) {
+func (n *native) GetPermissions(ctx echo.Context) (map[string][]*v1Role.Permission, error) {
 	n.mutex.RLock()
 	defer n.mutex.RUnlock()
 	username, err := n.GetUsername(ctx)
@@ -411,7 +411,7 @@ func (n *native) GetPermissions(ctx *echo.Context) (map[string][]*v1Role.Permiss
 	return userPermissions, nil
 }
 
-func (n *native) RefreshPermissionsAndRoles() error {
+func (n *native) RefreshPermissions() error {
 	permissions, err := n.loadAllPermissions()
 	if err != nil {
 		return err
@@ -481,7 +481,7 @@ func (n *native) loadAllPermissions() (usersPermissions, error) {
 	return permissionBuild, nil
 }
 
-func loginWithAccessToken(ctx *echo.Context, accessTokenDAO accesstoken.DAO, userDAO user.DAO) (*v1.User, error) {
+func loginWithAccessToken(ctx echo.Context, accessTokenDAO accesstoken.DAO, userDAO user.DAO) (*v1.User, error) {
 	// Read only the URL query: ParseForm would drain urlencoded POST bodies (e.g. Prometheus query_range),
 	// and the datasource proxy would then forward the original Content-Length with an empty body.
 	tokenSHA := ctx.QueryParam("token")

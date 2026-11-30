@@ -16,7 +16,7 @@ package proxy
 import (
 	"fmt"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/utils"
@@ -26,22 +26,20 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// proxyProjectDatasource forwards the request to the datasource.
-// transportKey must be empty for an unsaved datasource, so its transport is not cached.
-func (e *endpoint) proxyProjectDatasource(ctx *echo.Context, projectName, dtsName, transportKey string, spec datasource.Spec, retrieveSecret func(name string) (*v1.SecretSpec, error)) error {
+func (e *endpoint) proxyProjectDatasource(ctx echo.Context, projectName, dtsName string, spec datasource.Spec, retrieveSecret func(name string) (*v1.SecretSpec, error)) error {
 	path := ctx.Param("*")
-	pr, err := e.newProxy(dtsName, projectName, transportKey, spec, path, retrieveSecret)
+	pr, err := newProxy(dtsName, projectName, spec, path, e.crypto, retrieveSecret)
 	if err != nil {
 		return err
 	}
-	return pr.Serve(ctx)
+	return pr.serve(ctx)
 }
 
-func (e *endpoint) proxyUnsavedProjectDatasource(ctx *echo.Context) error {
+func (e *endpoint) proxyUnsavedProjectDatasource(ctx echo.Context) error {
 	projectName := ctx.Param(utils.ParamProject)
 	body := &unsavedProxyBody{}
 	if err := ctx.Bind(body); err != nil {
-		return handleBindError(err)
+		return err
 	}
 
 	if err := e.checkPermission(ctx, projectName, role.DatasourceScope, role.CreateAction); err != nil {
@@ -56,7 +54,7 @@ func (e *endpoint) proxyUnsavedProjectDatasource(ctx *echo.Context) error {
 	}
 
 	ownerName := ctx.Param(utils.ParamOwner)
-	return e.proxyProjectDatasource(ctx, projectName, dtsName, "", body.Spec, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyProjectDatasource(ctx, projectName, dtsName, body.Spec, func(name string) (*v1.SecretSpec, error) {
 		if err := e.checkPermission(ctx, projectName, role.SecretScope, role.ReadAction); err != nil {
 			return nil, err
 		}
@@ -64,7 +62,7 @@ func (e *endpoint) proxyUnsavedProjectDatasource(ctx *echo.Context) error {
 	})
 }
 
-func (e *endpoint) proxySavedProjectDatasource(ctx *echo.Context) error {
+func (e *endpoint) proxySavedProjectDatasource(ctx echo.Context) error {
 	projectName := ctx.Param(utils.ParamProject)
 	if err := e.checkPermission(ctx, projectName, role.DatasourceScope, role.ReadAction); err != nil {
 		return err
@@ -77,7 +75,7 @@ func (e *endpoint) proxySavedProjectDatasource(ctx *echo.Context) error {
 		return err
 	}
 
-	return e.proxyProjectDatasource(ctx, projectName, dtsName, projectTransportKey(projectName, dtsName), dts, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyProjectDatasource(ctx, projectName, dtsName, dts, func(name string) (*v1.SecretSpec, error) {
 		return e.getProjectSecret(ownerName, projectName, dtsName, name)
 	})
 }

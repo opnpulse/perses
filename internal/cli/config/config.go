@@ -15,7 +15,6 @@ package config
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -40,12 +39,7 @@ func Init(configPath string) {
 	var err error
 	Global, err = readConfig(configPath)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			logrus.WithError(err).Debug("unable to read the config")
-		} else {
-			// The file exists but cannot be used: tell the user instead of silently behaving as if there was no config.
-			logrus.WithError(err).WithField("file", configPath).Warn("unable to read the config file, it is ignored")
-		}
+		logrus.WithError(err).Debug("unable to read the config")
 		Global = &Config{}
 	} else {
 		err = Global.init()
@@ -137,7 +131,7 @@ func getRootFolder() string {
 // If there is no error during the read, it returns the result in the struct ArgosCLIConfig
 func readConfig(filePath string) (*Config, error) {
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		return nil, fmt.Errorf("file %q doesn't exist: %w", filePath, os.ErrNotExist)
+		return nil, fmt.Errorf("file %q doesn't exist", filePath)
 	} else if err != nil {
 		return nil, err
 	}
@@ -158,9 +152,6 @@ func SetProject(project string) error {
 }
 
 func SetTokens(accessToken, refreshToken string) error {
-	if len(accessToken) == 0 {
-		return fmt.Errorf("unable to save the tokens: the access token is empty")
-	}
 	return Write(&Config{
 		RestClientConfig: config.RestConfigClient{Authorization: secret.NewBearerToken(accessToken)},
 		RefreshToken:     refreshToken,

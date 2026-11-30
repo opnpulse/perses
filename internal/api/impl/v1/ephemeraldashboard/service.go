@@ -16,24 +16,17 @@ package ephemeraldashboard
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 
 	"github.com/brunoga/deep"
-	"github.com/labstack/echo/v5"
-	"github.com/perses/perses/internal/api/authorization"
+	"github.com/labstack/echo/v4"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/ephemeraldashboard"
 	"github.com/perses/perses/internal/api/interface/v1/globalvariable"
 	"github.com/perses/perses/internal/api/interface/v1/variable"
-	"github.com/perses/perses/internal/api/netguard"
 	"github.com/perses/perses/internal/api/plugin/schema"
 	"github.com/perses/perses/internal/api/validate"
 	"github.com/perses/perses/pkg/model/api"
-	"github.com/perses/perses/pkg/model/api/config"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
-	datasourceV1 "github.com/perses/perses/pkg/model/api/v1/datasource"
-	"github.com/perses/perses/pkg/model/api/v1/role"
-	"github.com/perses/spec/go/common"
 	"github.com/sirupsen/logrus"
 )
 
@@ -43,35 +36,21 @@ type service struct {
 	globalVarDAO  globalvariable.DAO
 	projectVarDAO variable.DAO
 	sch           schema.Schema
-	authz         authorization.Authorization
-	// proxyCfg is used to validate the proxy of the local datasources (e.g. its timeout) against the server configuration.
-	proxyCfg config.HTTPProxyConfig
-	// guard verifies the destinations of the local datasources are allowed.
-	guard *netguard.Guard
-	// maxTTL is the maximum time to live a user can set on an ephemeral dashboard. Zero means no limit.
-	maxTTL common.Duration
 }
 
-func NewService(cfg config.Config, dao ephemeraldashboard.DAO, globalVarDAO globalvariable.DAO, projectVarDAO variable.DAO, sch schema.Schema, authz authorization.Authorization, guard *netguard.Guard) ephemeraldashboard.Service {
+func NewService(dao ephemeraldashboard.DAO, globalVarDAO globalvariable.DAO, projectVarDAO variable.DAO, sch schema.Schema) ephemeraldashboard.Service {
 	return &service{
 		dao:           dao,
 		globalVarDAO:  globalVarDAO,
 		projectVarDAO: projectVarDAO,
 		sch:           sch,
-		authz:         authz,
-		proxyCfg:      cfg.Datasource.Proxy.HTTP,
-		guard:         guard,
-		maxTTL:        cfg.EphemeralDashboard.MaxTTL,
 	}
 }
 
-func (s *service) Create(ctx *echo.Context, entity *v1.EphemeralDashboard) (*v1.EphemeralDashboard, error) {
+func (s *service) Create(_ echo.Context, entity *v1.EphemeralDashboard) (*v1.EphemeralDashboard, error) {
 	copyEntity, err := deep.Copy(entity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy entity: %w", err)
-	}
-	if errPerm := s.checkSecretPermission(ctx, copyEntity); errPerm != nil {
-		return nil, errPerm
 	}
 	return s.create(copyEntity)
 }
@@ -90,13 +69,10 @@ func (s *service) create(entity *v1.EphemeralDashboard) (*v1.EphemeralDashboard,
 	return entity, nil
 }
 
-func (s *service) Update(ctx *echo.Context, entity *v1.EphemeralDashboard, parameters apiInterface.Parameters) (*v1.EphemeralDashboard, error) {
+func (s *service) Update(_ echo.Context, entity *v1.EphemeralDashboard, parameters apiInterface.Parameters) (*v1.EphemeralDashboard, error) {
 	copyEntity, err := deep.Copy(entity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy entity: %w", err)
-	}
-	if errPerm := s.checkSecretPermission(ctx, copyEntity); errPerm != nil {
-		return nil, errPerm
 	}
 	return s.update(copyEntity, parameters)
 }
@@ -131,7 +107,7 @@ func (s *service) update(entity *v1.EphemeralDashboard, parameters apiInterface.
 	return entity, nil
 }
 
-func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
+func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
 	return s.dao.Delete(parameters.Project, parameters.Name)
 }
 
@@ -159,20 +135,7 @@ func (s *service) RawMetadataList(q *ephemeraldashboard.Query) ([]json.RawMessag
 	return s.dao.RawMetadataList(q)
 }
 
-// validateTTL verifies that the TTL of an ephemeral dashboard does not exceed the maximum allowed by the server.
-// A maxTTL of zero means there is no limit.
-func validateTTL(ttl, maxTTL common.Duration) error {
-	if maxTTL > 0 && ttl > maxTTL {
-		return fmt.Errorf("ttl %s is greater than the maximum allowed by the server (%s)", ttl, maxTTL)
-	}
-	return nil
-}
-
 func (s *service) Validate(entity *v1.EphemeralDashboard) error {
-	if err := validateTTL(entity.Spec.TTL, s.maxTTL); err != nil {
-		return apiInterface.HandleBadRequestError(err.Error())
-	}
-
 	projectVars, projectVarsErr := s.collectProjectVariables(entity.Metadata.Project)
 	if projectVarsErr != nil {
 		return apiInterface.HandleError(projectVarsErr)
@@ -183,16 +146,8 @@ func (s *service) Validate(entity *v1.EphemeralDashboard) error {
 		return apiInterface.HandleError(globalVarsErr)
 	}
 
-	if err := validate.DashboardSpecWithVars(entity.Spec.Spec, s.sch, &s.proxyCfg, projectVars, globalVars); err != nil {
+	if err := validate.DashboardSpecWithVars(entity.Spec.Spec, s.sch, projectVars, globalVars); err != nil {
 		return apiInterface.HandleBadRequestError(err.Error())
-	}
-	for name, dts := range entity.Spec.Datasources {
-		if dts == nil {
-			continue
-		}
-		if err := s.guard.ValidateDatasourceSpec(*dts); err != nil {
-			return apiInterface.HandleBadRequestError(fmt.Sprintf("invalid local datasource %q: %s", name, err))
-		}
 	}
 	return nil
 }
@@ -206,37 +161,4 @@ func (s *service) collectProjectVariables(project string) ([]*v1.Variable, error
 
 func (s *service) collectGlobalVariables() ([]*v1.GlobalVariable, error) {
 	return s.globalVarDAO.List(&globalvariable.Query{})
-}
-
-// checkSecretPermission ensures that the user that creates/updates a datasource with a secret actually has the secret
-// reader permission.
-func (s *service) checkSecretPermission(ctx *echo.Context, dashboard *v1.EphemeralDashboard) error {
-	if !s.authz.IsEnabled() {
-		return nil
-	}
-
-	hasSecret := false
-	for name, dts := range dashboard.Spec.Datasources {
-		var proxyErr error
-		hasSecret, proxyErr = datasourceV1.HasSecret(dts)
-		if proxyErr != nil {
-			logrus.WithError(proxyErr).WithFields(map[string]any{
-				"datasource": name,
-			}).Error("unable to build or find the config for the datasource defined in the dashboard spec")
-			return echo.NewHTTPError(http.StatusBadGateway, "unable to build or find the config for the datasource defined in the dashboard spec")
-		}
-		if hasSecret {
-			// as long as we found one datasource with a secret, we can stop the loop and check the permission
-			break
-		}
-	}
-
-	if !hasSecret {
-		return nil
-	}
-	if ok := s.authz.HasPermission(ctx, role.ReadAction, dashboard.Metadata.Project, role.SecretScope); !ok {
-		return apiInterface.HandleForbiddenError(fmt.Sprintf("missing '%s' permission in '%s' project for '%s' kind", role.ReadAction, dashboard.Metadata.Project, role.SecretScope))
-	}
-
-	return nil
 }

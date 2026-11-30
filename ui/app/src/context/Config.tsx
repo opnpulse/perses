@@ -16,8 +16,8 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { TimeRangeSettingsProvider } from '@perses-dev/plugin-system';
 import { buildRelativeTimeOption } from '@perses-dev/components';
-import { DurationString } from '@perses-dev/spec';
-import { Banner, ConfigModel, ImportantDashboardSelector, useConfig } from '../model/config-client';
+import { DashboardSelector, DurationString } from '@perses-dev/spec';
+import { Banner, ConfigModel, useConfig } from '../model/config-client';
 import { PersesLoader } from '../components/PersesLoader';
 
 interface ConfigContextType {
@@ -112,33 +112,24 @@ export function useIsSignUpDisable(): boolean {
   return config.security.authentication.disable_sign_up;
 }
 
-// flattenImportantDashboards returns the selectors of every group. It also accepts the flat list of selectors sent by
-// older servers.
-export function flattenImportantDashboards(config: ConfigModel): ImportantDashboardSelector[] {
-  return (config.frontend.important_dashboards ?? []).flatMap((item) =>
-    'project' in item ? [item] : (item.dashboards ?? [])
-  );
-}
-
 export function useHasImportantDashboards(): boolean {
   const { config } = useConfigContext();
-  return flattenImportantDashboards(config).length > 0;
+  return Boolean(config.frontend.important_dashboards?.length);
 }
 
-export function useImportantDashboardSelectors(): ImportantDashboardSelector[] {
+export function useImportantDashboardSelectors(): DashboardSelector[] {
   const { config } = useConfigContext();
   return useMemo(() => {
-    const selectors = flattenImportantDashboards(config);
     if (!config.database.file?.case_sensitive || !config.database.sql?.case_sensitive) {
-      return selectors.map((selector) => {
+      return (config.frontend.important_dashboards ?? []).map((selector) => {
         return {
           project: selector.project.toLowerCase(),
-          dashboard: selector.dashboard?.toLowerCase(),
+          dashboard: selector.dashboard.toLowerCase(),
         };
       });
     }
-    return selectors;
-  }, [config]);
+    return config.frontend.important_dashboards ?? [];
+  }, [config.database.file?.case_sensitive, config.database.sql?.case_sensitive, config.frontend.important_dashboards]);
 }
 
 export function useInformation(): string {

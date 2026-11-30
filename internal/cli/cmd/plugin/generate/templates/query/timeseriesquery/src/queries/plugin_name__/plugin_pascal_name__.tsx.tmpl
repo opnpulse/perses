@@ -1,9 +1,7 @@
-import type { TimeSeriesQueryPlugin } from '@perses-dev/plugin-system';
-import { isVariableDatasource, parseVariables } from '@perses-dev/plugin-system';
-
+import { TimeSeriesQueryPlugin, parseVariables } from '@perses-dev/plugin-system';
 import { getTimeSeriesData } from './get-time-series-data';
-import type { {{ .PluginPascalName }}Spec } from './{{ .PluginName }}-types';
 import { {{ .PluginPascalName }}Editor } from './{{ .PluginPascalName }}Editor';
+import { {{ .PluginPascalName }}Spec } from './{{ .PluginName }}-types';
 
 export const {{ .PluginPascalName }}: TimeSeriesQueryPlugin<{{ .PluginPascalName }}Spec> = {
   getTimeSeriesData,
@@ -11,9 +9,7 @@ export const {{ .PluginPascalName }}: TimeSeriesQueryPlugin<{{ .PluginPascalName
   createInitialOptions: () => ({ query: '' }),
   dependsOn: (spec) => {
     const queryVariables = parseVariables(spec.query);
-    const datasourceVariables =
-      spec.datasource && isVariableDatasource(spec.datasource) ? parseVariables(spec.datasource) : [];
-    const allVariables = [...new Set([...queryVariables, ...datasourceVariables])];
+    const allVariables = [...new Set([...queryVariables])];
     return {
       variables: allVariables,
     };

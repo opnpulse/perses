@@ -24,7 +24,7 @@ import (
 	"strings"
 
 	"github.com/gorilla/securecookie"
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
 	apiinterface "github.com/perses/perses/internal/api/interface"
@@ -138,7 +138,6 @@ type oAuthEndpoint struct {
 	authURL         url.URL
 	svc             service
 	loginProps      []string
-	claimConfigs    []config.ProviderClaimConfig
 	apiPrefix       string
 }
 
@@ -193,12 +192,11 @@ func newOAuthEndpoint(provider config.OAuthProvider, jwt crypto.JWT, dao user.DA
 		authURL:         *provider.AuthURL.URL,
 		svc:             service{dao: dao, authz: authz},
 		loginProps:      loginProps,
-		claimConfigs:    provider.Claims,
 		apiPrefix:       apiPrefix,
 	}, nil
 }
 
-func (e *oAuthEndpoint) setCookie(ctx *echo.Context, name, value string) error {
+func (e *oAuthEndpoint) setCookie(ctx echo.Context, name, value string) error {
 	encoded, err := e.secureCookie.Encode(name, value)
 	if err != nil {
 		return err
@@ -214,7 +212,7 @@ func (e *oAuthEndpoint) setCookie(ctx *echo.Context, name, value string) error {
 	return nil
 }
 
-func (e *oAuthEndpoint) deleteCookie(ctx *echo.Context, name string) {
+func (e *oAuthEndpoint) deleteCookie(ctx echo.Context, name string) {
 	ctx.SetCookie(&http.Cookie{ //nolint:gosec
 		Name:     name,
 		Value:    "",
@@ -226,7 +224,7 @@ func (e *oAuthEndpoint) deleteCookie(ctx *echo.Context, name string) {
 	})
 }
 
-func (e *oAuthEndpoint) checkCookie(ctx *echo.Context, name string) (string, error) {
+func (e *oAuthEndpoint) checkCookie(ctx echo.Context, name string) (string, error) {
 	cookie, err := ctx.Cookie(name)
 	if err != nil {
 		return "", err
@@ -238,7 +236,7 @@ func (e *oAuthEndpoint) checkCookie(ctx *echo.Context, name string) (string, err
 	return value, nil
 }
 
-func (e *oAuthEndpoint) checkQueryCookie(ctx *echo.Context, name string) (string, error) {
+func (e *oAuthEndpoint) checkQueryCookie(ctx echo.Context, name string) (string, error) {
 	value, err := e.checkCookie(ctx, name)
 	if err != nil {
 		return "", err
@@ -249,15 +247,15 @@ func (e *oAuthEndpoint) checkQueryCookie(ctx *echo.Context, name string) (string
 	return value, nil
 }
 
-func (e *oAuthEndpoint) saveStateCookie(ctx *echo.Context, state string) error {
+func (e *oAuthEndpoint) saveStateCookie(ctx echo.Context, state string) error {
 	return e.setCookie(ctx, stateParam, state)
 }
 
-func (e *oAuthEndpoint) saveCodeVerifierCookie(ctx *echo.Context, code string) error {
+func (e *oAuthEndpoint) saveCodeVerifierCookie(ctx echo.Context, code string) error {
 	return e.setCookie(ctx, codeVerifierParam, code)
 }
 
-func (e *oAuthEndpoint) readStateCookie(ctx *echo.Context) (state string, err error) {
+func (e *oAuthEndpoint) readStateCookie(ctx echo.Context) (state string, err error) {
 	state, err = e.checkQueryCookie(ctx, stateParam)
 	if err != nil {
 		return "", err
@@ -266,7 +264,7 @@ func (e *oAuthEndpoint) readStateCookie(ctx *echo.Context) (state string, err er
 	return state, nil
 }
 
-func (e *oAuthEndpoint) readCodeVerifierCookie(ctx *echo.Context) (state string, err error) {
+func (e *oAuthEndpoint) readCodeVerifierCookie(ctx echo.Context) (state string, err error) {
 	state, err = e.checkCookie(ctx, codeVerifierParam)
 	if err != nil {
 		return "", err
@@ -278,7 +276,7 @@ func (e *oAuthEndpoint) readCodeVerifierCookie(ctx *echo.Context) (state string,
 // newQueryContext build a specific context for the oauth provider.
 // It allows us to set up tls config hacking the http client directly in the given context
 // Ref: https://github.com/golang/oauth2/issues/187
-func (e *oAuthEndpoint) newQueryContext(ctx *echo.Context) context.Context {
+func (e *oAuthEndpoint) newQueryContext(ctx echo.Context) context.Context {
 	return context.WithValue(ctx.Request().Context(), oauth2.HTTPClient, e.httpClient)
 }
 
@@ -297,7 +295,7 @@ func (e *oAuthEndpoint) CollectRoutes(g *route.Group) {
 // authHandler is the http handler on Perses side that triggers the "Authorization Code"
 // flow to the oauth 2.0 provider.
 // It will redirect the user to the provider's "auth" url.
-func (e *oAuthEndpoint) authHandler(ctx *echo.Context) error {
+func (e *oAuthEndpoint) authHandler(ctx echo.Context) error {
 
 	// Save the state cookie, will be verified in the codeExchangeHandler
 	redirectPath := ctx.Request().URL.Query().Get(redirectQueryParam)
@@ -334,7 +332,7 @@ func (e *oAuthEndpoint) authHandler(ctx *echo.Context) error {
 //     "user infos" url (if given)
 //   - save the user in database if it's a new user, or update it with the collected information
 //   - ultimately, generate a Perses user session with an access and refresh token
-func (e *oAuthEndpoint) codeExchangeHandler(ctx *echo.Context) error {
+func (e *oAuthEndpoint) codeExchangeHandler(ctx echo.Context) error {
 	code := ctx.QueryParam("code")
 
 	// Verify that the state in the query match the saved one
@@ -375,8 +373,7 @@ func (e *oAuthEndpoint) codeExchangeHandler(ctx *echo.Context) error {
 		return err
 	}
 
-	persistedClaims := extractPersistedClaims(uInfo.(*oauthUserInfo).RawProperties, e.claimConfigs)
-	_, err = e.performUserSync(uInfo, persistedClaims, ctx.SetCookie, token)
+	_, err = e.performUserSync(uInfo, ctx.SetCookie)
 	if err != nil {
 		return err
 	}
@@ -390,7 +387,7 @@ func (e *oAuthEndpoint) codeExchangeHandler(ctx *echo.Context) error {
 // user to login in a browser.
 // Then the client will be responsible to poll the /{slug_id}/token Perses endpoint to generate
 // a proper Perses session.
-func (e *oAuthEndpoint) deviceCodeHandler(ctx *echo.Context) error {
+func (e *oAuthEndpoint) deviceCodeHandler(ctx echo.Context) error {
 	if e.deviceCodeConf.Endpoint.DeviceAuthURL == "" {
 		e.logWithError(errors.New("device code flow is not supported by this provider"))
 		return echo.NewHTTPError(http.StatusNotImplemented, "Device code flow is not supported by this provider")
@@ -405,7 +402,7 @@ func (e *oAuthEndpoint) deviceCodeHandler(ctx *echo.Context) error {
 
 // tokenHandler is the http handler on Perses side that will generate a proper Perses session.
 // It is used only in case of device code flow and client credentials flow.
-func (e *oAuthEndpoint) tokenHandler(ctx *echo.Context) error {
+func (e *oAuthEndpoint) tokenHandler(ctx echo.Context) error {
 	grantType := ctx.FormValue("grant_type")
 
 	providerCtx := e.newQueryContext(ctx)
@@ -446,8 +443,7 @@ func (e *oAuthEndpoint) tokenHandler(ctx *echo.Context) error {
 		return err
 	}
 
-	persistedClaims := extractPersistedClaims(uInfo.(*oauthUserInfo).RawProperties, e.claimConfigs)
-	resp, err := e.performUserSync(uInfo, persistedClaims, ctx.SetCookie, accessToken)
+	resp, err := e.performUserSync(uInfo, ctx.SetCookie)
 	if err != nil {
 		return err
 	}
@@ -455,7 +451,7 @@ func (e *oAuthEndpoint) tokenHandler(ctx *echo.Context) error {
 }
 
 // performUserSync performs user synchronization and generates access and refresh tokens.
-func (e *oAuthEndpoint) performUserSync(userInfo externalUserInfo, persistedClaims map[string][]string, setCookie func(cookie *http.Cookie), oidcToken *oauth2.Token) (*oauth2.Token, error) {
+func (e *oAuthEndpoint) performUserSync(userInfo externalUserInfo, setCookie func(cookie *http.Cookie)) (*oauth2.Token, error) {
 	usr, err := e.svc.syncUser(userInfo)
 	if err != nil {
 		e.logWithError(err).Error("Failed to sync user in database.")
@@ -468,25 +464,15 @@ func (e *oAuthEndpoint) performUserSync(userInfo externalUserInfo, persistedClai
 		ProviderKind: utils.AuthnKindOAuth,
 		ProviderID:   e.slugID,
 	}
-	accessToken, err := e.tokenManagement.accessToken(username, providerInfo, persistedClaims, setCookie)
+	accessToken, err := e.tokenManagement.accessToken(username, providerInfo, setCookie)
 	if err != nil {
 		e.logWithError(err).Error("Failed to generate and save access token.")
 		return nil, err
 	}
-	refreshToken, err := e.tokenManagement.refreshToken(username, providerInfo, persistedClaims, setCookie)
+	refreshToken, err := e.tokenManagement.refreshToken(username, providerInfo, setCookie)
 	if err != nil {
 		e.logWithError(err).Error("Failed to generate and save refresh token.")
 		return nil, err
-	}
-
-	// Store the upstream OIDC token and refresh token for oauthPassThrough datasource proxy support
-	if oidcToken != nil && oidcToken.AccessToken != "" {
-		oidcCookie := e.tokenManagement.jwt.CreateOIDCTokenCookie(oidcToken)
-		setCookie(oidcCookie)
-		if oidcToken.RefreshToken != "" {
-			oidcRefreshCookie := e.tokenManagement.jwt.CreateOIDCRefreshTokenCookie(oidcToken.RefreshToken)
-			setCookie(oidcRefreshCookie)
-		}
 	}
 
 	return &oauth2.Token{
@@ -613,38 +599,6 @@ func (e *oAuthEndpoint) requestUserInfo(ctx context.Context, token *oauth2.Token
 	}
 
 	return &userInfos, nil
-}
-
-// RefreshOIDCToken refreshes the OAuth token using the stored refresh token and updates the cookies.
-// It returns the new access token, or an empty string if no refresh token is available or if the refresh fails.
-func (e *oAuthEndpoint) RefreshOIDCToken(ctx *echo.Context) string {
-	refreshTokenCookie, err := ctx.Cookie(crypto.CookieKeyOIDCRefreshToken)
-	if err != nil {
-		// No OIDC refresh token stored, nothing to refresh
-		return ""
-	}
-	refreshToken := refreshTokenCookie.Value
-	if refreshToken == "" {
-		return ""
-	}
-
-	providerCtx := e.newQueryContext(ctx)
-	tokenSource := e.conf.TokenSource(providerCtx, &oauth2.Token{RefreshToken: refreshToken})
-	newToken, err := tokenSource.Token()
-	if err != nil {
-		e.logWithError(err).Warn("Failed to refresh OAuth token; clearing OIDC cookies")
-		ctx.SetCookie(e.tokenManagement.jwt.DeleteOIDCTokenCookie())
-		ctx.SetCookie(e.tokenManagement.jwt.DeleteOIDCRefreshTokenCookie())
-		return ""
-	}
-
-	ctx.SetCookie(e.tokenManagement.jwt.CreateOIDCTokenCookie(newToken))
-
-	// Update refresh token cookie if a new refresh token was issued
-	if newToken.RefreshToken != "" && newToken.RefreshToken != refreshToken {
-		ctx.SetCookie(e.tokenManagement.jwt.CreateOIDCRefreshTokenCookie(newToken.RefreshToken))
-	}
-	return newToken.AccessToken
 }
 
 // logWithError is a little logrus helper to log with given error and the provider slugID.

@@ -26,59 +26,17 @@ import (
 	modelAPI "github.com/perses/perses/pkg/model/api"
 	"github.com/perses/perses/pkg/model/api/config"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
-	"github.com/perses/spec/go/common"
-	"github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 )
 
 func generateID(kind modelV1.Kind, metadata modelAPI.Metadata) (string, error) {
 	switch m := metadata.(type) {
 	case *modelV1.ProjectMetadata:
-		if err := common.ValidateID(m.Project); err != nil {
-			return "", &databaseModel.Error{Key: m.Project, Code: databaseModel.ErrorBadRequest}
-		}
-		if err := common.ValidateID(m.Name); err != nil {
-			return "", &databaseModel.Error{Key: m.Name, Code: databaseModel.ErrorBadRequest}
-		}
 		return filepath.Join(modelV1.PluralKindMap[kind], m.Project, m.Name), nil
 	case *modelV1.Metadata:
-		if err := common.ValidateID(m.Name); err != nil {
-			return "", &databaseModel.Error{Key: m.Name, Code: databaseModel.ErrorBadRequest}
-		}
 		return filepath.Join(modelV1.PluralKindMap[kind], m.Name), nil
 	}
 	return "", fmt.Errorf("metadata %T not managed", metadata)
-}
-
-// writeFileAtomically prepares the new contents in the destination directory
-// before replacing the file, so readers never see it truncated mid-write.
-func writeFileAtomically(filePath string, data []byte) error {
-	tmpFile, err := os.CreateTemp(filepath.Dir(filePath), fmt.Sprintf(".%s.tmp-*", filepath.Base(filePath)))
-	if err != nil {
-		return fmt.Errorf("unable to create temporary file for %s: %w", filePath, err)
-	}
-	tmpPath := tmpFile.Name()
-	defer func() {
-		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			logrus.WithError(removeErr).Warnf("unable to remove temporary file %q", tmpPath)
-		}
-	}()
-
-	if err = tmpFile.Chmod(0600); err != nil {
-		_ = tmpFile.Close()
-		return fmt.Errorf("unable to set permissions on temporary file for %s: %w", filePath, err)
-	}
-	if _, err = tmpFile.Write(data); err != nil {
-		_ = tmpFile.Close()
-		return fmt.Errorf("unable to write temporary file for %s: %w", filePath, err)
-	}
-	if err = tmpFile.Close(); err != nil {
-		return fmt.Errorf("unable to close temporary file for %s: %w", filePath, err)
-	}
-	if err = replaceFile(tmpPath, filePath); err != nil {
-		return fmt.Errorf("unable to atomically replace %s: %w", filePath, err)
-	}
-	return nil
 }
 
 type DAO struct {
@@ -142,7 +100,7 @@ func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI
 		return generateIDErr
 	}
 	filePath := d.buildPath(key)
-	data, err := readFile(filePath)
+	data, err := os.ReadFile(filePath) //nolint: gosec
 	if err != nil {
 		if os.IsNotExist(err) {
 			return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
@@ -158,40 +116,6 @@ func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI
 	// it will be returned if you are looking for "Foo", "FoO" etc.
 	if entity.GetMetadata().GetName() != metadata.GetName() {
 		return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
-	}
-	return nil
-}
-
-func (d *DAO) StreamRaw(query databaseModel.Query, ch chan<- json.RawMessage) error {
-	defer close(ch)
-	folder, prefix, isExist, err := d.buildQuery(query)
-	if err != nil {
-		return fmt.Errorf("unable to build the query: %s", err)
-	}
-	if !isExist {
-		// There is nothing to send to the channel, so we can just stop here and return nil.
-		return nil
-	}
-	var files []string
-	if files, err = d.visit(folder, prefix); err != nil {
-		return fmt.Errorf("unable to visit files: %s", err)
-	}
-	if len(files) <= 0 {
-		// in case the result is empty, we can just stop here and return nil.
-		return nil
-	}
-	for _, file := range files {
-		// now read all files and send them to the channel.
-		data, readErr := readFile(file)
-		if readErr != nil {
-			return fmt.Errorf("unable to read file %s: %s", file, readErr)
-		}
-
-		jsonData, jsonErr := d.yamlToJSON(file, data)
-		if jsonErr != nil {
-			return fmt.Errorf("unable to convert YAML to JSON for file %s: %s", file, jsonErr)
-		}
-		ch <- jsonData
 	}
 	return nil
 }
@@ -212,13 +136,56 @@ func (d *DAO) GetFolderID(metadata modelAPI.Metadata) (int64, error) {
 }
 
 func (d *DAO) RawMetadataQuery(_ databaseModel.Query, _ modelV1.Kind) ([]json.RawMessage, error) {
-	// this is implemented in the dao struct in database.go. This is just here to satisfy the interface.
 	return nil, fmt.Errorf("raw metadata query not implemented")
 }
 
-func (d *DAO) RawQuery(_ databaseModel.Query) ([]json.RawMessage, error) {
-	// this is implemented in the dao struct in database.go. This is just here to satisfy the interface.
-	return nil, fmt.Errorf("raw query not implemented")
+func (d *DAO) RawQuery(query databaseModel.Query) ([]json.RawMessage, error) {
+	folder, prefix, isExist, err := d.buildQuery(query)
+	if err != nil {
+		return nil, fmt.Errorf("unable to build the query: %s", err)
+	}
+	if !isExist {
+		// There is nothing to return. So let's initialize the slice just to avoid returning a nil slice
+		return make([]json.RawMessage, 0), nil
+	}
+	// so now we have the proper folder to looking for and potentially a filter to use
+	var files []string
+	if files, err = d.visit(folder, prefix); err != nil {
+		return nil, err
+	}
+	if len(files) <= 0 {
+		// in case the result is empty, let's initialize the slice just to avoid returning a nil slice
+		return make([]json.RawMessage, 0), nil
+	}
+	result := []json.RawMessage{}
+
+	for _, file := range files {
+		// now read all files and append them to the final result
+		data, readErr := os.ReadFile(file) //nolint: gosec
+		if readErr != nil {
+			return nil, readErr
+		}
+
+		// If it's YAML, we need to convert to JSON first
+		if d.Extension == config.YAMLExtension {
+			// Parse the YAML content
+			var yamlData any
+			if err := yaml.Unmarshal(data, &yamlData); err != nil {
+				return nil, fmt.Errorf("failed to parse YAML from %s: %w", file, err)
+			}
+
+			// Convert YAML to JSON
+			jsonData, err := json.Marshal(yamlData)
+			if err != nil {
+				return nil, fmt.Errorf("failed to convert to JSON from %s: %w", file, err)
+			}
+			result = append(result, json.RawMessage(jsonData))
+		} else {
+			// For JSON files, we can append directly
+			result = append(result, json.RawMessage(data))
+		}
+	}
+	return result, nil
 }
 
 func (d *DAO) Query(query databaseModel.Query, slice any) error {
@@ -263,7 +230,7 @@ func (d *DAO) Query(query databaseModel.Query, slice any) error {
 	}
 	for _, file := range files {
 		// now read all files and append them to the final result
-		data, readErr := readFile(file)
+		data, readErr := os.ReadFile(file) //nolint: gosec
 		if readErr != nil {
 			return readErr
 		}
@@ -293,7 +260,6 @@ func (d *DAO) Query(query databaseModel.Query, slice any) error {
 	return nil
 }
 func (d *DAO) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
-	metadata.Flatten(d.CaseSensitive)
 	key, generateIDErr := generateID(kind, metadata)
 	if generateIDErr != nil {
 		return generateIDErr
@@ -353,7 +319,7 @@ func (d *DAO) upsert(key string, entity modelAPI.Entity) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(filePath, data)
+	return os.WriteFile(filePath, data, 0600)
 }
 
 func (d *DAO) buildPath(key string) string {
@@ -372,26 +338,6 @@ func (d *DAO) marshal(entity any) ([]byte, error) {
 		return json.Marshal(entity)
 	}
 	return yaml.Marshal(entity)
-}
-
-func (d *DAO) yamlToJSON(file string, data []byte) ([]byte, error) {
-	// If it's YAML, we need to convert to JSON first
-	if d.Extension == config.YAMLExtension {
-		// Parse the YAML content
-		var yamlData any
-		if err := yaml.Unmarshal(data, &yamlData); err != nil {
-			return nil, fmt.Errorf("failed to parse YAML from %s: %w", file, err)
-		}
-
-		// Convert YAML to JSON
-		jsonData, err := json.Marshal(yamlData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to convert to JSON from %s: %w", file, err)
-		}
-		return jsonData, nil
-	}
-	// For JSON files, we can append directly
-	return data, nil
 }
 
 func (d *DAO) visit(rootPath string, prefix string) ([]string, error) {

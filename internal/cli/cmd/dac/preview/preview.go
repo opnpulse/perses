@@ -63,14 +63,13 @@ type option struct {
 	opt.FileOption
 	opt.DirectoryOption
 	opt.OutputOption
-	dashboards    []*modelV1.Dashboard
-	writer        io.Writer
-	errWriter     io.Writer
-	apiClient     api.ClientInterface
-	ttl           common.Duration
-	ttlAsAString  string
-	prefix        string
-	createProject bool
+	dashboards   []*modelV1.Dashboard
+	writer       io.Writer
+	errWriter    io.Writer
+	apiClient    api.ClientInterface
+	ttl          common.Duration
+	ttlAsAString string
+	prefix       string
 }
 
 func (o *option) Complete(args []string) error {
@@ -82,12 +81,6 @@ func (o *option) Complete(args []string) error {
 		if len(o.Directory) == 0 {
 			return fmt.Errorf("you need to set the flag --directory or --file or to set the output folder for the 'dac' command")
 		}
-	}
-	// If no particular project has been specified through a flag, let's grab the one defined in the CLI config.
-	// Like for the command 'apply', we don't use the Complete method of the ProjectOption
-	// because the project can also come from the metadata of each dashboard.
-	if len(o.Project) == 0 {
-		o.Project = config.Global.Project
 	}
 	apiClient, err := config.Global.GetAPIClient()
 	if err != nil {
@@ -115,7 +108,12 @@ func (o *option) Execute() error {
 			dashboard.Spec.Display.Name = fmt.Sprintf("%s-%s", o.prefix, dashboard.Spec.Display.Name)
 		}
 		ephemeralDashboard := newEphemeralDashboard(project, name, o.ttl, dashboard)
-		if upsertError := service.UpsertWithProjectCreation(o.apiClient, modelV1.KindEphemeralDashboard, project, ephemeralDashboard, o.createProject); upsertError != nil {
+		svc, svcErr := service.New(modelV1.KindEphemeralDashboard, project, o.apiClient)
+		if svcErr != nil {
+			return svcErr
+		}
+
+		if upsertError := service.Upsert(svc, ephemeralDashboard); upsertError != nil {
 			return upsertError
 		}
 		response = append(response, o.buildPreviewResponse(dashboard, ephemeralDashboard))
@@ -202,6 +200,5 @@ percli dac preview -d ./build
 	opt.AddDirectoryFlags(cmd, &o.DirectoryOption)
 	cmd.Flags().StringVar(&o.ttlAsAString, "ttl", "1d", "Time To Live of the dashboard preview")
 	cmd.Flags().StringVar(&o.prefix, "prefix", "", "If provided, it is used to prefix the dashboard preview name")
-	cmd.Flags().BoolVar(&o.createProject, "create-project", false, "If present, the command creates the resolved target project when the preview fails because the project does not exist, then retries once")
 	return cmd
 }

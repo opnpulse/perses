@@ -18,7 +18,7 @@ import (
 	"fmt"
 
 	"github.com/brunoga/deep"
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
 	apiInterface "github.com/perses/perses/internal/api/interface"
@@ -41,7 +41,7 @@ func NewService(dao user.DAO, authz authorization.Authorization) user.Service {
 	}
 }
 
-func (s *service) Create(_ *echo.Context, entity *v1.User) (*v1.PublicUser, error) {
+func (s *service) Create(_ echo.Context, entity *v1.User) (*v1.PublicUser, error) {
 	copyEntity, err := deep.Copy(entity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy entity: %w", err)
@@ -56,29 +56,27 @@ func (s *service) create(entity *v1.User) (*v1.PublicUser, error) {
 		return nil, fmt.Errorf("%w: %s", apiInterface.BadRequestError, err.Error())
 	}
 	// check that the password is correctly filled
-	if len(entity.Spec.NativeProvider.Password) == 0 && len(entity.Spec.NativeProvider.PasswordHash) == 0 {
+	if len(entity.Spec.NativeProvider.Password) == 0 {
 		return nil, fmt.Errorf("%w: password cannot be empty", apiInterface.BadRequestError)
 	}
-	// resolve the password: either hash a plaintext password or accept a pre-computed bcrypt hash
-	hashedPassword, err := resolvePassword(entity.Spec.NativeProvider, entity.Metadata.Name)
+	hash, err := crypto.HashAndSalt([]byte(entity.Spec.NativeProvider.Password))
 	if err != nil {
-		return nil, err
+		logrus.WithError(err).Errorf("unable to generate the hash for the password of the user %s", entity.Metadata.Name)
+		return nil, apiInterface.InternalError
 	}
-	// save the hash in the password field and clear the passwordHash field
-	entity.Spec.NativeProvider.Password = hashedPassword
-	entity.Spec.NativeProvider.PasswordHash = ""
+	// save the hash in the password field
+	entity.Spec.NativeProvider.Password = string(hash)
 	if createErr := s.dao.Create(entity); createErr != nil {
 		return nil, createErr
 	}
 	// Refreshing RBAC cache as the user's associated role may be updated, which can add or remove permissions.
-	// Refreshing the RBAC cache is disabled in this fork.
-	//if err := s.authz.RefreshPermissionsAndRoles(); err != nil {
+	//if err := s.authz.RefreshPermissions(); err != nil {
 	//	logrus.WithError(err).Error("failed to refresh RBAC cache")
 	//}
 	return v1.NewPublicUser(entity), nil
 }
 
-func (s *service) Update(_ *echo.Context, entity *v1.User, parameters apiInterface.Parameters) (*v1.PublicUser, error) {
+func (s *service) Update(_ echo.Context, entity *v1.User, parameters apiInterface.Parameters) (*v1.PublicUser, error) {
 	copyEntity, err := deep.Copy(entity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy entity: %w", err)
@@ -101,13 +99,13 @@ func (s *service) update(entity *v1.User, parameters apiInterface.Parameters) (*
 	}
 	entity.Metadata.Update(oldEntity.Metadata)
 	// in case the user updated his password, then we should hash it again, otherwise the old password should be kept
-	if len(entity.Spec.NativeProvider.Password) > 0 || len(entity.Spec.NativeProvider.PasswordHash) > 0 {
-		hashedPassword, hashErr := resolvePassword(entity.Spec.NativeProvider, entity.Metadata.Name)
+	if len(entity.Spec.NativeProvider.Password) > 0 {
+		hash, hashErr := crypto.HashAndSalt([]byte(entity.Spec.NativeProvider.Password))
 		if hashErr != nil {
+			logrus.WithError(hashErr).Errorf("unable to generate the hash for the password of the user %q", entity.Metadata.Name)
 			return nil, hashErr
 		}
-		entity.Spec.NativeProvider.Password = hashedPassword
-		entity.Spec.NativeProvider.PasswordHash = ""
+		entity.Spec.NativeProvider.Password = string(hash)
 	} else {
 		entity.Spec.NativeProvider.Password = oldEntity.Spec.NativeProvider.Password
 	}
@@ -123,19 +121,19 @@ func (s *service) update(entity *v1.User, parameters apiInterface.Parameters) (*
 		return nil, updateErr
 	}
 	// Refreshing RBAC cache as the user's associated role may be updated, which can add or remove permissions.
-	if err := s.authz.RefreshPermissionsAndRoles(); err != nil {
+	if err := s.authz.RefreshPermissions(); err != nil {
 		logrus.WithError(err).Error("failed to refresh RBAC cache")
 	}
 	return v1.NewPublicUser(entity), nil
 }
 
-func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
+func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
 	err := s.dao.Delete(parameters.Name)
 	if err != nil {
 		return err
 	}
 	// Refreshing RBAC cache as the user's associated role may be updated, which can add or remove permissions.
-	if err := s.authz.RefreshPermissionsAndRoles(); err != nil {
+	if err := s.authz.RefreshPermissions(); err != nil {
 		logrus.WithError(err).Error("failed to refresh RBAC cache")
 	}
 	return nil
@@ -179,26 +177,4 @@ func (s *service) MetadataList(q *user.Query) ([]api.Entity, error) {
 
 func (s *service) RawMetadataList(q *user.Query) ([]json.RawMessage, error) {
 	return s.dao.RawMetadataList(q)
-}
-
-// resolvePassword returns the bcrypt hash to store for a user.
-// Exactly one of password (plaintext) or passwordHash (pre-computed bcrypt)
-// must be non-empty. The model-level validation already enforces mutual
-// exclusivity, so this function only needs to handle the two valid cases.
-func resolvePassword(np v1.NativeProvider, username string) (string, error) {
-	if len(np.PasswordHash) > 0 {
-		if !crypto.IsValidBcryptHash(np.PasswordHash) {
-			return "", apiInterface.HandleBadRequestError("passwordHash is not a valid bcrypt hash")
-		}
-		return np.PasswordHash, nil
-	}
-	if len(np.Password) > 0 {
-		hash, err := crypto.HashAndSalt([]byte(np.Password))
-		if err != nil {
-			logrus.WithError(err).Errorf("unable to generate the hash for the password of the user %q", username)
-			return "", apiInterface.InternalError
-		}
-		return string(hash), nil
-	}
-	return "", nil
 }

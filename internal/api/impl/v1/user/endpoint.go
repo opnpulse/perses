@@ -21,8 +21,9 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/labstack/echo/v5"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
+
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/user"
@@ -68,30 +69,30 @@ func (e *endpoint) CollectRoutes(g *route.Group) {
 	group.GET(fmt.Sprintf("/:%s/orgs", utils.ParamName), e.GetOrgs, false)
 }
 
-func (e *endpoint) Create(ctx *echo.Context) error {
+func (e *endpoint) Create(ctx echo.Context) error {
 	entity := &v1.User{}
 	return e.toolbox.Create(ctx, entity)
 }
 
-func (e *endpoint) Update(ctx *echo.Context) error {
+func (e *endpoint) Update(ctx echo.Context) error {
 	entity := &v1.User{}
 	return e.toolbox.Update(ctx, entity)
 }
 
-func (e *endpoint) Delete(ctx *echo.Context) error {
+func (e *endpoint) Delete(ctx echo.Context) error {
 	return e.toolbox.Delete(ctx)
 }
 
-func (e *endpoint) Get(ctx *echo.Context) error {
+func (e *endpoint) Get(ctx echo.Context) error {
 	return e.toolbox.Get(ctx)
 }
 
-func (e *endpoint) List(ctx *echo.Context) error {
+func (e *endpoint) List(ctx echo.Context) error {
 	q := &user.Query{}
 	return e.toolbox.List(ctx, q)
 }
 
-func (e *endpoint) WhoAmI(ctx *echo.Context) error {
+func (e *endpoint) WhoAmI(ctx echo.Context) error {
 	if !e.authz.IsEnabled() {
 		return apiinterface.HandleUnauthorizedError("authentication is required to retrieve user permissions")
 	}
@@ -102,7 +103,7 @@ func (e *endpoint) WhoAmI(ctx *echo.Context) error {
 	return ctx.JSON(http.StatusOK, publicUser)
 }
 
-func (e *endpoint) GetPermissions(ctx *echo.Context) error {
+func (e *endpoint) GetPermissions(ctx echo.Context) error {
 	parameters := toolbox.ExtractParameters(ctx, e.caseSensitive)
 	// Since delegated authentication usernames (k8s) can contain colons and other characters with conflict
 	// with url standards, the urls containing usernames with them will be % encoded, so
@@ -129,14 +130,14 @@ func (e *endpoint) GetPermissions(ctx *echo.Context) error {
 	return ctx.JSON(http.StatusOK, permissions)
 }
 
-func (e *endpoint) GetOrgs(ctx *echo.Context) error {
+func (e *endpoint) GetOrgs(ctx echo.Context) error {
 	q := &user.Query{
 		AllOrgs: true,
 	}
 	return e.toolbox.List(ctx, q)
 }
 
-func (e *endpoint) GetUser(ctx *echo.Context) error {
+func (e *endpoint) GetUser(ctx echo.Context) error {
 	persesUser, ok := ctx.Get("perses-user").(*v1.User)
 	if !ok {
 		return apiinterface.HandleError(errors.New("user not found"))

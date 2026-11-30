@@ -15,12 +15,12 @@ package migrate
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -29,7 +29,6 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	"github.com/perses/common/set"
 	apiinterface "github.com/perses/perses/internal/api/interface"
-	"github.com/perses/perses/internal/api/plugin/migrate/grafana"
 	"github.com/perses/perses/internal/api/plugin/schema"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/spec/go/common"
@@ -42,13 +41,26 @@ const (
 	grafanaType     = "#grafanaType"
 	migrationFolder = "migrate"
 	varDefID        = "#grafanaVar"
-	annotationDefID = "#grafanaAnnotation"
 )
 
 var kindRegexp = regexp.MustCompile(`(?m)kind\s*:\s*"(\w+)"`)
 
 func LoadMigrateSchema(schemaPath string) (*build.Instance, error) {
 	return schema.LoadSchemaInstance(schemaPath, "migrate")
+}
+
+func ReplaceInputValue(input map[string]string, grafanaDashboard string) string {
+	result := grafanaDashboard
+	for key, value := range input {
+		// Escape special characters that may be present in the value
+		escapedValue := strconv.Quote(value)
+		// Remove the extra surrounding quotes added by strconv.Quote
+		escapedValue = escapedValue[1 : len(escapedValue)-1]
+		// Do the replacement (2 syntaxes to support)
+		result = strings.ReplaceAll(result, fmt.Sprintf("$%s", key), escapedValue)
+		result = strings.ReplaceAll(result, fmt.Sprintf("${%s}", key), escapedValue)
+	}
+	return result
 }
 
 func Load(pluginPath string, moduleSpec v1.ModuleSpec) ([]schema.LoadSchema, error) {
@@ -117,9 +129,6 @@ func GetPluginKind(migrateFile string) (plugin.Kind, error) {
 	if strings.Contains(string(data), varDefID) {
 		return plugin.KindVariable, nil
 	}
-	if strings.Contains(string(data), annotationDefID) {
-		return plugin.KindAnnotation, nil
-	}
 	return plugin.KindQuery, nil
 }
 
@@ -159,42 +168,6 @@ func executeCuelangScript(cueScript *build.Instance, grafanaData []byte, defID s
 	return convertToPlugin(finalVal)
 }
 
-// resolveLazyDefs pre-fills definition fields with their evaluated values.
-// This works around cue-lang/cue#4487; TODO remove it once Perses uses a CUE version containing that fix.
-func resolveLazyDefs(migrateValue cue.Value) (cue.Value, bool, error) {
-	updated := false
-	// Fill concrete definitions at this level before marshaling.
-	if definitions, err := migrateValue.Fields(cue.Definitions(true), cue.Optional(false)); err == nil {
-		for definitions.Next() {
-			selector := definitions.Selector()
-			if !selector.IsDefinition() {
-				continue
-			}
-			definitionValue := definitions.Value()
-			if err := definitionValue.Err(); err != nil {
-				return migrateValue, false, err
-			}
-			migrateValue = migrateValue.FillPath(cue.MakePath(selector), definitionValue)
-			updated = true
-		}
-	}
-
-	// Recurse into regular fields so nested migration definitions are resolved too.
-	if fields, err := migrateValue.Fields(cue.Optional(false)); err == nil {
-		for fields.Next() {
-			fieldValue, fieldUpdated, err := resolveLazyDefs(fields.Value())
-			if err != nil {
-				return migrateValue, false, err
-			}
-			if fieldUpdated {
-				migrateValue = migrateValue.FillPath(cue.MakePath(fields.Selector()), fieldValue)
-				updated = true
-			}
-		}
-	}
-	return migrateValue, updated, nil
-}
-
 // convertToPlugin converts a CUE value to a common.Plugin struct
 func convertToPlugin(migrateValue cue.Value) (*plugin.Plugin, bool, error) {
 	if migrateValue.IsNull() {
@@ -202,16 +175,7 @@ func convertToPlugin(migrateValue cue.Value) (*plugin.Plugin, bool, error) {
 	}
 	data, err := migrateValue.MarshalJSON()
 	if err != nil {
-		// CUE v0.17 can leave comprehension-built definitions incomplete until explicitly forced.
-		// Keep this fallback migration-only, and remove it when cue-lang/cue#4487 is fixed upstream.
-		resolvedValue, _, resolveErr := resolveLazyDefs(migrateValue)
-		if resolveErr != nil {
-			return nil, true, errors.Join(err, resolveErr)
-		}
-		data, err = resolvedValue.MarshalJSON()
-		if err != nil {
-			return nil, true, err
-		}
+		return nil, true, err
 	}
 	if string(data) == "" || string(data) == "{}" {
 		return nil, true, nil
@@ -224,22 +188,20 @@ type Migration interface {
 	Load(pluginPath string, module v1.PluginModule) error
 	LoadDevPlugin(pluginPath string, module v1.PluginModule) error
 	UnLoadDevPlugin(module v1.PluginModule)
-	Migrate(grafanaDashboard *grafana.Dashboard, useDefaultDatasource bool) (*v1.Dashboard, error)
+	Migrate(grafanaDashboard *SimplifiedDashboard, useDefaultDatasource bool) (*v1.Dashboard, error)
 }
 
 func New() Migration {
 	return &completeMigration{
 		mig: &mig{
-			panels:      make(map[string]*panelInstance),
-			variables:   make(map[string]*build.Instance),
-			queries:     make(map[string]*queryInstance),
-			annotations: make(map[string]*build.Instance),
+			panels:    make(map[string]*panelInstance),
+			variables: make(map[string]*build.Instance),
+			queries:   make(map[string]*queryInstance),
 		},
 		devMig: &mig{
-			panels:      make(map[string]*panelInstance),
-			variables:   make(map[string]*build.Instance),
-			queries:     make(map[string]*queryInstance),
-			annotations: make(map[string]*build.Instance),
+			panels:    make(map[string]*panelInstance),
+			variables: make(map[string]*build.Instance),
+			queries:   make(map[string]*queryInstance),
 		},
 	}
 }
@@ -271,7 +233,7 @@ func (m *completeMigration) UnLoadDevPlugin(module v1.PluginModule) {
 	}
 }
 
-func (m *completeMigration) Migrate(grafanaDashboard *grafana.Dashboard, useDefaultDatasource bool) (*v1.Dashboard, error) {
+func (m *completeMigration) Migrate(grafanaDashboard *SimplifiedDashboard, useDefaultDatasource bool) (*v1.Dashboard, error) {
 	m.mutex.RLock()
 	defer m.mutex.RUnlock()
 	result := &v1.Dashboard{
@@ -286,9 +248,7 @@ func (m *completeMigration) Migrate(grafanaDashboard *grafana.Dashboard, useDefa
 			Display: &common.Display{
 				Name: grafanaDashboard.Title,
 			},
-			Duration:        migrateDuration(grafanaDashboard.Time),
-			RefreshInterval: migrateRefreshInterval(string(grafanaDashboard.Refresh)),
-			Timezone:        migrateTimezone(string(grafanaDashboard.Timezone)),
+			Duration: "1h",
 		},
 	}
 
@@ -300,11 +260,10 @@ func (m *completeMigration) Migrate(grafanaDashboard *grafana.Dashboard, useDefa
 	result.Spec.Variables = m.migrateVariables(grafanaDashboard)
 	result.Spec.Layouts = m.migrateGrid(grafanaDashboard)
 	result.Spec.Links = m.migrateDashboardLinks(grafanaDashboard)
-	result.Spec.Annotations = m.migrateAnnotations(grafanaDashboard, useDefaultDatasource)
 	return result, nil
 }
 
-func (m *completeMigration) migrateDashboardLinks(grafanaDashboard *grafana.Dashboard) []dashboard.Link {
+func (m *completeMigration) migrateDashboardLinks(grafanaDashboard *SimplifiedDashboard) []dashboard.Link {
 	links := []dashboard.Link{}
 	for _, l := range grafanaDashboard.Links {
 		if len(l.URL) == 0 {
@@ -322,18 +281,7 @@ func (m *completeMigration) migrateDashboardLinks(grafanaDashboard *grafana.Dash
 	return links
 }
 
-func buildRepeatVariable(value string, direction string, maxPerRow *int) *dashboard.RepeatVariable {
-	rv := &dashboard.RepeatVariable{Value: value, MaxPer: maxPerRow}
-	switch direction {
-	case "v":
-		rv.Alignment = dashboard.RepeatVariableAlignmentVertical
-	default:
-		rv.Alignment = dashboard.RepeatVariableAlignmentHorizontal
-	}
-	return rv
-}
-
-func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []dashboard.Layout {
+func (m *completeMigration) migrateGrid(grafanaDashboard *SimplifiedDashboard) []dashboard.Layout {
 	var result []dashboard.Layout
 	// This is not allowed in Perses to have "orphan" panels (a.k.a panels that don't belong to a group).
 	// Thus we have to create a first grid to gather the eventual orphans found at the beginning of the
@@ -351,8 +299,8 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 	result = append(result, orphansGrid)
 
 	for i, panel := range grafanaDashboard.Panels {
-		if panel.Type != grafana.PanelRowType {
-			item := dashboard.GridItem{
+		if panel.Type != grafanaPanelRowType {
+			orphansGridSpec.Items = append(orphansGridSpec.Items, dashboard.GridItem{
 				Width:  panel.GridPosition.Width,
 				Height: panel.GridPosition.Height,
 				X:      int(panel.GridPosition.X),
@@ -361,11 +309,7 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 					Ref:  fmt.Sprintf("#/spec/panels/%d", i),
 					Path: []string{"spec", "panels", fmt.Sprintf("%d", i)},
 				},
-			}
-			if panel.Repeat != "" {
-				item.RepeatVariable = buildRepeatVariable(panel.Repeat, panel.RepeatDirection, panel.MaxPerRow)
-			}
-			orphansGridSpec.Items = append(orphansGridSpec.Items, item)
+			})
 		} else {
 			gridSpec := &dashboard.GridLayoutSpec{
 				Display: &dashboard.GridLayoutDisplay{
@@ -381,7 +325,7 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 				Spec: gridSpec,
 			}
 			for j, innerPanel := range panel.Panels {
-				item := dashboard.GridItem{
+				gridSpec.Items = append(gridSpec.Items, dashboard.GridItem{
 					Width:  innerPanel.GridPosition.Width,
 					Height: innerPanel.GridPosition.Height,
 					X:      int(innerPanel.GridPosition.X),
@@ -390,11 +334,7 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 						Ref:  fmt.Sprintf("#/spec/panels/%d_%d", i, j),
 						Path: []string{"spec", "panels", fmt.Sprintf("%d_%d", i, j)},
 					},
-				}
-				if innerPanel.Repeat != "" {
-					item.RepeatVariable = buildRepeatVariable(innerPanel.Repeat, innerPanel.RepeatDirection, innerPanel.MaxPerRow)
-				}
-				gridSpec.Items = append(gridSpec.Items, item)
+				})
 			}
 			if len(gridSpec.Items) > 0 {
 				result = append(result, grid)
@@ -430,9 +370,6 @@ type mig struct {
 	// queries is a map that implies we won't allow having two migration scripts for the same query type.
 	// The key is the query instance kind (e.g., PrometheusTimeSeriesQuery).
 	queries map[string]*queryInstance
-	// annotations is a map that implies we won't allow having two migration scripts for the same annotation type.
-	// The key is the annotation instance kind (e.g., PrometheusPromQLAnnotation).
-	annotations map[string]*build.Instance
 }
 
 func (m *mig) load(pluginPath string, module v1.PluginModule) error {
@@ -448,8 +385,6 @@ func (m *mig) load(pluginPath string, module v1.PluginModule) error {
 			m.loadVariable(sch.Name, sch.Instance, module)
 		case plugin.KindPanel:
 			m.loadPanel(sch.Name, sch.Instance, module)
-		case plugin.KindAnnotation:
-			m.loadAnnotation(sch.Name, sch.Instance, module)
 		}
 	}
 	return nil
@@ -535,29 +470,6 @@ func (m *mig) loadVariable(schemaPath string, instance *build.Instance, module v
 	logrus.Infof("unable to recognize the variable kind from the migrate script %q", schemaPath)
 }
 
-func (m *mig) loadAnnotation(schemaPath string, instance *build.Instance, module v1.PluginModule) {
-	// Like for the variables, the annotation instance name is only used to ensure we have a single migration script per annotation kind,
-	// so the migration script of a plugin loaded from the dev environment can override the existing one.
-	data, err := os.ReadFile(filepath.Join(schemaPath, "migrate.cue")) //nolint: gosec
-	if err != nil {
-		logrus.WithError(err).Warnf("unable to read migrate script from %q", schemaPath)
-		return
-	}
-	for _, group := range kindRegexp.FindAllStringSubmatch(string(data), -1) {
-		if len(group) < 2 {
-			continue
-		}
-		kind := group[1]
-		for _, plg := range module.Spec.Plugins {
-			if plg.Kind == plugin.KindAnnotation && plg.Spec.Name == kind {
-				m.annotations[kind] = instance
-				return
-			}
-		}
-	}
-	logrus.Infof("unable to recognize the annotation kind from the migrate script %q", schemaPath)
-}
-
 func (m *mig) loadQuery(schemaPath string, instance *build.Instance, module v1.PluginModule) {
 	// The idea here is to know the query instance name we are dealing with.
 	// Then based on that, we will loop over the plugins listed in the module to get the high level query kind.
@@ -601,8 +513,7 @@ func (m *mig) remove(kind plugin.Kind, name string) {
 			delete(m.panels, name)
 		case plugin.KindVariable:
 			delete(m.variables, name)
-		case plugin.KindAnnotation:
-			delete(m.annotations, name)
+		// TODO: annotations
 		case plugin.KindDatasource, plugin.KindExplore:
 		// No migration script for datasource or explorer, so nothing to remove
 		default:

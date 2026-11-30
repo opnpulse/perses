@@ -37,23 +37,19 @@ type podDiscovery struct {
 	kubeClient    *kubernetes.Clientset
 }
 
-func (d *podDiscovery) discover(decodedSchema []*cuetils.Node) ([]*discoveredDatasource, error) {
+func (d *podDiscovery) discover(decodedSchema []*cuetils.Node) ([]*v1.GlobalDatasource, error) {
 	response, err := d.kubeClient.CoreV1().Pods(d.namespace).List(context.Background(), metav1.ListOptions{LabelSelector: d.labelSelector})
 	if err != nil {
 		return nil, err
 	}
-	var result []*discoveredDatasource
+	var result []*v1.GlobalDatasource
 	for _, item := range response.Items {
 		dts, convertErr := d.podToGlobalDatasource(item, decodedSchema)
 		if convertErr != nil {
 			return nil, convertErr
 		}
 		if dts != nil {
-			result = append(result, &discoveredDatasource{
-				datasource:  dts,
-				labels:      item.Labels,
-				annotations: item.Annotations,
-			})
+			result = append(result, dts)
 		}
 	}
 	return result, nil

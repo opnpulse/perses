@@ -1,29 +1,20 @@
 {
   "$schema": "https://json.schemastore.org/swcrc",
   "jsc": {
-    "baseUrl": ".",
     "parser": {
       "syntax": "typescript",
       "tsx": true
     },
-    "target": "es2023",
+    "target": "es2022",
     "transform": {
-      "reactCompiler": {
-        "target": "18"
-      },
       "react": {
         "runtime": "automatic",
         "useBuiltins": true
       }
-    },
-    "experimental": {
-      "keepImportAttributes": true
     }
   },
   "module": {
-    "type": "es6",
-    "resolveFully": true,
-    "outFileExtension": "js"
+    "type": "es6"
   },
   "sourceMaps": true,
   "exclude": ["\\.(stories|test)\\."]

@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/gorilla/securecookie"
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
 	apiinterface "github.com/perses/perses/internal/api/interface"
@@ -46,8 +46,6 @@ type oidcUserInfo struct {
 	Subject string `json:"sub,omitempty"`
 	// issuer is not supposed to be taken from json, but instead it must be set right before the db sync.
 	issuer string
-	// loginProperty is not supposed to be taken from json, but instead it must be set right before the db sync.
-	loginProperty config.LoginProperty
 }
 
 // GetSubject implements [rp.SubjectGetter]
@@ -55,36 +53,10 @@ func (u *oidcUserInfo) GetSubject() string {
 	return u.Subject
 }
 
-// getProfileProperty returns the value of the given userinfo property already extracted into
-// externalUserInfoProfile. If the property is unknown or empty, it falls back to the first part
-// of the email.
-func (u *oidcUserInfo) getProfileProperty(name config.LoginProperty) string {
-	switch name {
-	case config.LoginPropertyName:
-		return u.Name
-	case config.LoginPropertyGivenName:
-		return u.GivenName
-	case config.LoginPropertyFamilyName:
-		return u.FamilyName
-	case config.LoginPropertyMiddleName:
-		return u.MiddleName
-	case config.LoginPropertyNickname:
-		return u.Nickname
-	case config.LoginPropertyPreferredUsername:
-		return u.PreferredUsername
-	case config.LoginPropertyEmail:
-		return buildLoginFromEmail(u.Email)
-	default:
-		return buildLoginFromEmail(u.Email)
-	}
-}
-
 // GetLogin implements [externalUserInfo]
-// If no custom login property is configured, or it is set to "email", the first part of the email
-// is used. If a custom login property is configured and present in the userinfo response, it is
-// used as-is. In any case, it falls back to the subject if the resulting value is empty.
+// It uses the first part of the email to create the username.
 func (u *oidcUserInfo) GetLogin() string {
-	login := u.getProfileProperty(u.loginProperty)
+	login := buildLoginFromEmail(u.Email)
 	if len(login) > 0 {
 		return login
 	}
@@ -179,9 +151,7 @@ type oIDCEndpoint struct {
 	slugID                 string
 	urlParams              map[string]string
 	issuer                 string
-	customLoginProperty    config.LoginProperty
 	svc                    service
-	claimConfigs           []config.ProviderClaimConfig
 	extraLogoutHandler     echo.HandlerFunc
 	apiPrefix              string
 }
@@ -203,7 +173,7 @@ func newOIDCExtraLogoutHandler(provider config.OIDCProvider, rp *RelyingPartyWit
 		logoutRedirectParam = provider.Logout.LogoutRedirectParamName
 	}
 
-	return func(ctx *echo.Context) error {
+	return func(ctx echo.Context) error {
 		endSessionURL := *pEndSessionURL
 		queryParams := endSessionURL.Query()
 		rd := getRootURL(ctx.Request(), apiPrefix)
@@ -248,9 +218,7 @@ func newOIDCEndpoint(provider config.OIDCProvider, jwt crypto.JWT, dao user.DAO,
 		slugID:                 provider.SlugID,
 		urlParams:              provider.URLParams,
 		issuer:                 provider.Issuer.String(),
-		customLoginProperty:    provider.CustomLoginProperty,
 		svc:                    service{dao: dao, authz: authz},
-		claimConfigs:           provider.Claims,
 		extraLogoutHandler:     extraLogoutHandler,
 		apiPrefix:              apiPrefix,
 	}, nil
@@ -283,7 +251,7 @@ func (e *oIDCEndpoint) GetSlugID() string {
 // auth is the http handler on Perses side that triggers the "Authorization Code"
 // flow to the oauth 2.0 provider.
 // It will redirect the user to the provider's "auth" url.
-func (e *oIDCEndpoint) auth(ctx *echo.Context) error {
+func (e *oIDCEndpoint) auth(ctx echo.Context) error {
 	var opts []rp.URLParamOpt
 	for key, val := range e.urlParams {
 		opts = append(opts, rp.WithURLParam(key, val))
@@ -309,26 +277,15 @@ func (e *oIDCEndpoint) auth(ctx *echo.Context) error {
 //     "user infos" url
 //   - save the user in database if it's a new user, or update it with the collected information
 //   - ultimately, generate a Perses user session with an access and refresh token
-func (e *oIDCEndpoint) codeExchange(ctx *echo.Context) error {
-	marshalUserinfo := func(w http.ResponseWriter, r *http.Request, tokens *oidc.Tokens[*oidc.IDTokenClaims], state string, _ rp.RelyingParty, info *oidcUserInfo) {
+func (e *oIDCEndpoint) codeExchange(ctx echo.Context) error {
+	marshalUserinfo := func(w http.ResponseWriter, r *http.Request, _ *oidc.Tokens[*oidc.IDTokenClaims], state string, _ rp.RelyingParty, info *oidcUserInfo) {
 		redirectURI := decodeOAuthState(state)
 
 		setCookie := func(cookie *http.Cookie) {
 			http.SetCookie(w, cookie)
 		}
 
-		var rawClaims map[string]any
-		if tokens != nil && tokens.IDTokenClaims != nil {
-			rawClaims = tokens.IDTokenClaims.Claims
-		}
-		persistedClaims := extractPersistedClaims(rawClaims, e.claimConfigs)
-
-		var oidcToken *oauth2.Token
-		if tokens != nil && tokens.Token != nil {
-			oidcToken = tokens.Token
-		}
-
-		if _, err := e.performUserSync(info, persistedClaims, setCookie, oidcToken); err != nil {
+		if _, err := e.performUserSync(info, setCookie); err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			writeResponse(w, []byte(apiinterface.InternalError.Error()))
 			return
@@ -354,7 +311,7 @@ func (e *oIDCEndpoint) codeExchange(ctx *echo.Context) error {
 // user to login in a browser.
 // Then the client will be responsible to poll the /{slug_id}/token Perses endpoint to generate
 // a proper Perses session.
-func (e *oIDCEndpoint) deviceCode(ctx *echo.Context) error {
+func (e *oIDCEndpoint) deviceCode(ctx echo.Context) error {
 	if e.deviceCodeRelyingParty.GetDeviceAuthorizationEndpoint() == "" {
 		e.logWithError(errors.New("device code flow is not supported by this provider"))
 		return echo.NewHTTPError(http.StatusNotImplemented, "Device code flow is not supported by this provider")
@@ -378,12 +335,10 @@ func (e *oIDCEndpoint) deviceCode(ctx *echo.Context) error {
 
 // token is the http handler on Perses side that will generate a proper Perses session.
 // It is used only in case of device code flow and client credentials flow.
-func (e *oIDCEndpoint) token(ctx *echo.Context) error {
+func (e *oIDCEndpoint) token(ctx echo.Context) error {
 	grantType := ctx.FormValue("grant_type")
 
 	var uInfo *oidcUserInfo
-	var persistedClaims map[string][]string
-	var oidcToken *oauth2.Token
 	switch api.GrantType(grantType) {
 	case api.GrantTypeDeviceCode:
 		deviceCode := ctx.FormValue("device_code")
@@ -392,12 +347,6 @@ func (e *oIDCEndpoint) token(ctx *echo.Context) error {
 			// (We log a warning as the failure means most of the time that the user didn't authorize the app yet)
 			e.logWithError(err).Warn("Failed to exchange device code for token")
 			return err
-		}
-		oidcToken = &oauth2.Token{
-			AccessToken:  resp.AccessToken,
-			RefreshToken: resp.RefreshToken,
-			TokenType:    resp.TokenType,
-			Expiry:       time.Now().Add(time.Duration(int64(resp.ExpiresIn)) * time.Second), //nolint:gosec // G115: OAuth expires_in values never overflow int64
 		}
 		idClaims, err := rp.VerifyTokens[*oidc.IDTokenClaims](ctx.Request().Context(), resp.AccessToken, resp.IDToken, e.deviceCodeRelyingParty.IDTokenVerifier())
 		if err != nil {
@@ -409,11 +358,6 @@ func (e *oIDCEndpoint) token(ctx *echo.Context) error {
 			e.logWithError(err).Error("Failed to request user info")
 			return err
 		}
-		var rawClaims map[string]any
-		if idClaims != nil {
-			rawClaims = idClaims.Claims
-		}
-		persistedClaims = extractPersistedClaims(rawClaims, e.claimConfigs)
 	case api.GrantTypeClientCredentials:
 		// Extract client_id and client_secret from Authorization header
 		clientID, clientSecret, ok := ctx.Request().BasicAuth()
@@ -422,17 +366,10 @@ func (e *oIDCEndpoint) token(ctx *echo.Context) error {
 			e.logWithError(err).Error("Invalid or missing Authorization header")
 			return err
 		}
-		token, err := e.retrieveClientCredentialsToken(ctx.Request().Context(), clientID, clientSecret)
+		_, err := e.retrieveClientCredentialsToken(ctx.Request().Context(), clientID, clientSecret)
 		if err != nil {
 			e.logWithError(err).Error("Failed to exchange client credentials for token")
 			return err
-		}
-		oidcToken = token
-		var accessClaims oidc.AccessTokenClaims
-		if _, parseErr := oidc.ParseToken(token.AccessToken, &accessClaims); parseErr != nil {
-			e.logWithError(parseErr).Warn("Failed to parse client credentials access token; proceeding without claims")
-		} else {
-			persistedClaims = extractPersistedClaims(accessClaims.Claims, e.claimConfigs)
 		}
 		//TODO: Probably not a good idea to use the client id as the subject, but what can we do with client credentials?
 		uInfo = &oidcUserInfo{Subject: clientID}
@@ -440,7 +377,7 @@ func (e *oIDCEndpoint) token(ctx *echo.Context) error {
 		return oidc.ErrUnsupportedGrantType()
 	}
 
-	resp, err := e.performUserSync(uInfo, persistedClaims, ctx.SetCookie, oidcToken)
+	resp, err := e.performUserSync(uInfo, ctx.SetCookie)
 	if err != nil {
 		return err
 	}
@@ -448,10 +385,9 @@ func (e *oIDCEndpoint) token(ctx *echo.Context) error {
 }
 
 // performUserSync performs user synchronization and generates access and refresh tokens.
-func (e *oIDCEndpoint) performUserSync(userInfo *oidcUserInfo, persistedClaims map[string][]string, setCookie func(cookie *http.Cookie), oidcToken *oauth2.Token) (*oauth2.Token, error) {
-	// We don´t forget to set the issuer and the login property before making any sync in the database.
+func (e *oIDCEndpoint) performUserSync(userInfo *oidcUserInfo, setCookie func(cookie *http.Cookie)) (*oauth2.Token, error) {
+	// We don´t forget to set the issuer before making any sync in the database.
 	userInfo.issuer = e.issuer
-	userInfo.loginProperty = e.customLoginProperty
 
 	usr, err := e.svc.syncUser(userInfo)
 	if err != nil {
@@ -465,25 +401,15 @@ func (e *oIDCEndpoint) performUserSync(userInfo *oidcUserInfo, persistedClaims m
 		ProviderKind: utils.AuthnKindOIDC,
 		ProviderID:   e.slugID,
 	}
-	accessToken, err := e.tokenManagement.accessToken(username, providerInfo, persistedClaims, setCookie)
+	accessToken, err := e.tokenManagement.accessToken(username, providerInfo, setCookie)
 	if err != nil {
 		e.logWithError(err).Error("Failed to generate and save access token.")
 		return nil, err
 	}
-	refreshToken, err := e.tokenManagement.refreshToken(username, providerInfo, persistedClaims, setCookie)
+	refreshToken, err := e.tokenManagement.refreshToken(username, providerInfo, setCookie)
 	if err != nil {
 		e.logWithError(err).Error("Failed to generate and save refresh token.")
 		return nil, err
-	}
-
-	// Store the upstream OIDC token and refresh token for oauthPassThrough datasource proxy support
-	if oidcToken != nil && oidcToken.AccessToken != "" {
-		oidcCookie := e.tokenManagement.jwt.CreateOIDCTokenCookie(oidcToken)
-		setCookie(oidcCookie)
-		if oidcToken.RefreshToken != "" {
-			oidcRefreshCookie := e.tokenManagement.jwt.CreateOIDCRefreshTokenCookie(oidcToken.RefreshToken)
-			setCookie(oidcRefreshCookie)
-		}
 	}
 
 	return &oauth2.Token{
@@ -538,42 +464,6 @@ func (e *oIDCEndpoint) retrieveClientCredentialsToken(ctx context.Context, clien
 
 	// Call the token endpoint
 	return client.CallTokenEndpoint(ctx, req, e.clientCredRelyingParty)
-}
-
-// RefreshOIDCToken refreshes the OIDC token using the stored refresh token and updates the cookies.
-// It returns the new access token, or an empty string if no refresh token is available or if the refresh fails (token may have expired).
-func (e *oIDCEndpoint) RefreshOIDCToken(ctx *echo.Context) string {
-	refreshTokenCookie, err := ctx.Cookie(crypto.CookieKeyOIDCRefreshToken)
-	if err != nil {
-		// No OIDC refresh token stored, nothing to refresh
-		return ""
-	}
-	refreshToken := refreshTokenCookie.Value
-	if refreshToken == "" {
-		return ""
-	}
-
-	newTokens, err := rp.RefreshTokens[*oidc.IDTokenClaims](ctx.Request().Context(), e.relyingParty, refreshToken, "", "")
-	if err != nil {
-		e.logWithError(err).Warn("Failed to refresh OIDC token; clearing OIDC cookies")
-		ctx.SetCookie(e.tokenManagement.jwt.DeleteOIDCTokenCookie())
-		ctx.SetCookie(e.tokenManagement.jwt.DeleteOIDCRefreshTokenCookie())
-		return ""
-	}
-
-	oidcToken := &oauth2.Token{
-		AccessToken:  newTokens.AccessToken,
-		RefreshToken: newTokens.RefreshToken,
-		TokenType:    newTokens.TokenType,
-		Expiry:       newTokens.Expiry,
-	}
-	ctx.SetCookie(e.tokenManagement.jwt.CreateOIDCTokenCookie(oidcToken))
-
-	// Update refresh token cookie if a new refresh token was issued
-	if newTokens.RefreshToken != "" && newTokens.RefreshToken != refreshToken {
-		ctx.SetCookie(e.tokenManagement.jwt.CreateOIDCRefreshTokenCookie(newTokens.RefreshToken))
-	}
-	return newTokens.AccessToken
 }
 
 // logWithError is a little logrus helper to log with the provider slugID.

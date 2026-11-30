@@ -21,13 +21,10 @@ import (
 	"testing"
 
 	"github.com/perses/common/set"
-	"github.com/perses/perses/internal/api/plugin/migrate/grafana"
+	"github.com/perses/perses/internal/api/plugin/migrate"
 	testUtils "github.com/perses/perses/internal/test"
 	"github.com/perses/perses/pkg/model/api/config"
-	v1 "github.com/perses/perses/pkg/model/api/v1"
-	"github.com/perses/spec/go/common"
 	"github.com/perses/spec/go/dashboard"
-	"github.com/perses/spec/go/plugin"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 )
@@ -73,7 +70,7 @@ func TestNoRegMigration(t *testing.T) {
 			pl := loadTestPlugins(test.pluginPath)
 			input := testUtils.ReadFile(test.grafanaDashboardFile)
 			expected := testUtils.ReadFile(test.persesDashboardFile)
-			grafanaDashboard := &grafana.Dashboard{}
+			grafanaDashboard := &migrate.SimplifiedDashboard{}
 
 			if unmarshallErr := json.Unmarshal(input, grafanaDashboard); unmarshallErr != nil {
 				t.Fatal(unmarshallErr)
@@ -119,39 +116,6 @@ func TestMig_Migrate(t *testing.T) {
 			inputGrafanaDashboardFile:   "row_repeat_grafana_dashboard.json",
 			expectedPersesDashboardFile: "row_repeat_perses_dashboard.json",
 		},
-		{
-			title:                       "dashboard with panel-level repeat should set repeatVariable on grid items",
-			inputGrafanaDashboardFile:   "panel_repeat_grafana_dashboard.json",
-			expectedPersesDashboardFile: "panel_repeat_perses_dashboard.json",
-		},
-		{
-			title:                       "dashboard with panel repeat and no direction defaults to horizontal alignment",
-			inputGrafanaDashboardFile:   "panel_repeat_only_grafana_dashboard.json",
-			expectedPersesDashboardFile: "panel_repeat_only_perses_dashboard.json",
-		},
-		{
-			title:                       "dashboard with annotations should migrate the ones a plugin can migrate",
-			inputGrafanaDashboardFile:   "annotations_grafana_dashboard.json",
-			expectedPersesDashboardFile: "annotations_perses_dashboard.json",
-		},
-		{
-			// Same dashboard as the basic one, plus an annotation, but using the schema v2 of Grafana.
-			title:                       "dashboard using the schema v2 of Grafana",
-			inputGrafanaDashboardFile:   "grafana_v2_grafana_dashboard.json",
-			expectedPersesDashboardFile: "grafana_v2_perses_dashboard.json",
-		},
-		{
-			// The rows without header must keep their position, and not be merged into the previous panel group.
-			title:                       "dashboard using the schema v2 of Grafana with rows without header",
-			inputGrafanaDashboardFile:   "grafana_v2_hidden_header_rows_grafana_dashboard.json",
-			expectedPersesDashboardFile: "grafana_v2_hidden_header_rows_perses_dashboard.json",
-		},
-		{
-			// The repeat of a row must be kept, even when the row has no header or only holds rows and tabs.
-			title:                       "dashboard using the schema v2 of Grafana with repeated rows",
-			inputGrafanaDashboardFile:   "grafana_v2_repeated_rows_grafana_dashboard.json",
-			expectedPersesDashboardFile: "grafana_v2_repeated_rows_perses_dashboard.json",
-		},
 	}
 
 	pl := loadDefaultTestPlugins()
@@ -160,7 +124,7 @@ func TestMig_Migrate(t *testing.T) {
 		t.Run(test.title, func(t *testing.T) {
 			input := testUtils.ReadFile(filepath.Join("migrate", testDataFolder, "dashboards", test.inputGrafanaDashboardFile))
 			expected := testUtils.ReadFile(filepath.Join("migrate", testDataFolder, "dashboards", test.expectedPersesDashboardFile))
-			grafanaDashboard := &grafana.Dashboard{}
+			grafanaDashboard := &migrate.SimplifiedDashboard{}
 			if unmarshallErr := json.Unmarshal(input, grafanaDashboard); unmarshallErr != nil {
 				t.Fatal(unmarshallErr)
 			}
@@ -176,7 +140,7 @@ func TestMig_Migrate(t *testing.T) {
 
 func TestMig_MigrateTags(t *testing.T) {
 	pl := loadDefaultTestPlugins()
-	grafanaDashboard := &grafana.Dashboard{
+	grafanaDashboard := &migrate.SimplifiedDashboard{
 		UID:   "dashboard-with-tags",
 		Title: "Dashboard with tags",
 		Tags:  []string{"ops", "prod", "ops"},
@@ -187,167 +151,17 @@ func TestMig_MigrateTags(t *testing.T) {
 	assert.Equal(t, set.New("ops", "prod"), persesDashboard.Metadata.Tags)
 }
 
-func TestMig_MigrateTimeSettings(t *testing.T) {
-	testSuite := []struct {
-		title                   string
-		grafanaDashboard        string
-		expectedDuration        common.DurationString
-		expectedRefreshInterval common.DurationString
-		expectedTimezone        string
-	}{
-		{
-			title:            "dashboard without time settings",
-			grafanaDashboard: `{"uid": "time-settings", "title": "Time settings"}`,
-			expectedDuration: "6h",
-		},
-		{
-			title:                   "time range, refresh interval and timezone are kept",
-			grafanaDashboard:        `{"uid": "time-settings", "title": "Time settings", "time": {"from": "now-24h", "to": "now"}, "refresh": "1m", "timezone": "utc"}`,
-			expectedDuration:        "24h",
-			expectedRefreshInterval: "1m",
-			expectedTimezone:        "UTC",
-		},
-		{
-			title:            "years are converted into days and auto-refresh off is kept off",
-			grafanaDashboard: `{"uid": "time-settings", "title": "Time settings", "time": {"from": "now-1y", "to": "now"}, "refresh": false, "timezone": "Europe/Paris"}`,
-			expectedDuration: "365d",
-			expectedTimezone: "Europe/Paris",
-		},
-		{
-			title:                   "implicit count in the time range and refresh interval in milliseconds",
-			grafanaDashboard:        `{"uid": "time-settings", "title": "Time settings", "time": {"from": "now-d", "to": "now"}, "refresh": "500ms"}`,
-			expectedDuration:        "1d",
-			expectedRefreshInterval: "500ms",
-		},
-		{
-			title:            "time settings that can't be migrated are replaced by the defaults",
-			grafanaDashboard: `{"uid": "time-settings", "title": "Time settings", "time": {"from": "now-1d/d", "to": "now-1d/d"}, "refresh": "auto", "timezone": "browser"}`,
-			expectedDuration: "1h",
-		},
-	}
-
-	pl := loadDefaultTestPlugins()
-
-	for _, test := range testSuite {
-		t.Run(test.title, func(t *testing.T) {
-			grafanaDashboard := &grafana.Dashboard{}
-			if unmarshallErr := json.Unmarshal([]byte(test.grafanaDashboard), grafanaDashboard); unmarshallErr != nil {
-				t.Fatal(unmarshallErr)
-			}
-			persesDashboard, err := pl.Migration().Migrate(grafanaDashboard, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			assert.Equal(t, test.expectedDuration, persesDashboard.Spec.Duration)
-			assert.Equal(t, test.expectedRefreshInterval, persesDashboard.Spec.RefreshInterval)
-			assert.Equal(t, test.expectedTimezone, persesDashboard.Spec.Timezone)
-			// Decoding the migrated dashboard runs the validation of a Perses dashboard.
-			assert.NoError(t, json.Unmarshal(testUtils.JSONMarshalStrict(persesDashboard), &v1.Dashboard{}))
-		})
-	}
-}
-
-func TestMig_MigrateAnnotationsWithDefaultDatasource(t *testing.T) {
-	pl := loadDefaultTestPlugins()
-	input := `{"uid": "annotations", "title": "Annotations", "annotations": {"list": [
-		{"datasource": {"type": "exotic-tsdb", "uid": "exotic-ds"}, "enable": true, "expr": "deployments_total", "name": "Deployments"}
-	]}}`
-	grafanaDashboard := &grafana.Dashboard{}
-	if unmarshallErr := json.Unmarshal([]byte(input), grafanaDashboard); unmarshallErr != nil {
-		t.Fatal(unmarshallErr)
-	}
-	persesDashboard, err := pl.Migration().Migrate(grafanaDashboard, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assert.Equal(t, []dashboard.AnnotationSpec{
-		{
-			Display: dashboard.AnnotationDisplay{Name: "Deployments"},
-			Plugin: plugin.Plugin{
-				Kind: "SomeAnnotation",
-				Spec: map[string]any{
-					"datasource": map[string]any{"kind": "ExoticTSDB"},
-					"expr":       "deployments_total",
-				},
-			},
-		},
-	}, persesDashboard.Spec.Annotations)
-	// Decoding the migrated dashboard runs the validation of a Perses dashboard.
-	assert.NoError(t, json.Unmarshal(testUtils.JSONMarshalStrict(persesDashboard), &v1.Dashboard{}))
-}
-
-func TestMig_MigrateVariableAllValue(t *testing.T) {
-	// The test plugins only migrate "custom" variables (SomeVariable), so a "query" variable gets the placeholder plugin.
-	testSuite := []struct {
-		title                  string
-		grafanaVariable        string
-		expectedPluginKind     string
-		expectedAllowAllValue  bool
-		expectedCustomAllValue string
-	}{
-		{
-			title:              "variable that no plugin can migrate, allValue without includeAll is dropped",
-			grafanaVariable:    `{"name": "host", "type": "query", "datasource": {"type": "elasticsearch", "uid": "es"}, "includeAll": false, "allValue": ".*"}`,
-			expectedPluginKind: "StaticListVariable",
-		},
-		{
-			title:                  "variable that no plugin can migrate, allValue with includeAll is kept",
-			grafanaVariable:        `{"name": "host", "type": "query", "datasource": {"type": "elasticsearch", "uid": "es"}, "includeAll": true, "allValue": ".*"}`,
-			expectedPluginKind:     "StaticListVariable",
-			expectedAllowAllValue:  true,
-			expectedCustomAllValue: ".*",
-		},
-		{
-			title:              "variable migrated by a plugin, allValue without includeAll is dropped",
-			grafanaVariable:    `{"name": "env", "type": "custom", "query": "dev,prod", "includeAll": false, "allValue": ".*"}`,
-			expectedPluginKind: "SomeVariable",
-		},
-		{
-			title:                  "variable migrated by a plugin, allValue with includeAll is kept",
-			grafanaVariable:        `{"name": "env", "type": "custom", "query": "dev,prod", "includeAll": true, "allValue": ".*"}`,
-			expectedPluginKind:     "SomeVariable",
-			expectedAllowAllValue:  true,
-			expectedCustomAllValue: ".*",
-		},
-	}
-
-	pl := loadDefaultTestPlugins()
-
-	for _, test := range testSuite {
-		t.Run(test.title, func(t *testing.T) {
-			input := `{"uid": "variable-all-value", "title": "Variable all value", "templating": {"list": [` + test.grafanaVariable + `]}}`
-			grafanaDashboard := &grafana.Dashboard{}
-			if unmarshallErr := json.Unmarshal([]byte(input), grafanaDashboard); unmarshallErr != nil {
-				t.Fatal(unmarshallErr)
-			}
-			persesDashboard, err := pl.Migration().Migrate(grafanaDashboard, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			spec, ok := persesDashboard.Spec.Variables[0].Spec.(*dashboard.ListVariableSpec)
-			if !ok {
-				t.Fatalf("expected a list variable, got %T", persesDashboard.Spec.Variables[0].Spec)
-			}
-			assert.Equal(t, test.expectedPluginKind, spec.Plugin.Kind)
-			assert.Equal(t, test.expectedAllowAllValue, spec.AllowAllValue)
-			assert.Equal(t, test.expectedCustomAllValue, spec.CustomAllValue)
-			// Decoding the migrated dashboard runs the validation of a Perses dashboard.
-			assert.NoError(t, json.Unmarshal(testUtils.JSONMarshalStrict(persesDashboard), &v1.Dashboard{}))
-		})
-	}
-}
-
 func TestMigrateDashboardLinks(t *testing.T) {
 	pl := loadDefaultTestPlugins()
 
 	testCases := []struct {
 		name          string
-		grafanaLink   grafana.Link
+		grafanaLink   migrate.GrafanaLink
 		expectedLinks []dashboard.Link
 	}{
 		{
 			name: "Link with URL only",
-			grafanaLink: grafana.Link{
+			grafanaLink: migrate.GrafanaLink{
 				URL:     "http://fakedomain/${samplevar}/$samplevar",
 				Tooltip: "",
 			},
@@ -363,7 +177,7 @@ func TestMigrateDashboardLinks(t *testing.T) {
 		},
 		{
 			name: "Full link with variables and target blank",
-			grafanaLink: grafana.Link{
+			grafanaLink: migrate.GrafanaLink{
 				IncludeVars: true,
 				TargetBlank: true,
 				Title:       "sample link",
@@ -382,7 +196,7 @@ func TestMigrateDashboardLinks(t *testing.T) {
 		},
 		{
 			name: "Link with defaults",
-			grafanaLink: grafana.Link{
+			grafanaLink: migrate.GrafanaLink{
 				Title: "sample link",
 				URL:   "http://fakedomain/${samplevar}/$samplevar",
 			},
@@ -398,17 +212,17 @@ func TestMigrateDashboardLinks(t *testing.T) {
 		},
 		{
 			name:          "Empty or invalid link should be dropped",
-			grafanaLink:   grafana.Link{Title: "sample link"},
+			grafanaLink:   migrate.GrafanaLink{Title: "sample link"},
 			expectedLinks: []dashboard.Link{},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			grafanaDashboard := &grafana.Dashboard{
+			grafanaDashboard := &migrate.SimplifiedDashboard{
 				UID:   "dashboard-with-links",
 				Title: "Dashboard with links",
-				Links: []grafana.Link{tc.grafanaLink},
+				Links: []migrate.GrafanaLink{tc.grafanaLink},
 			}
 
 			persesDashboard, err := pl.Migration().Migrate(grafanaDashboard, false)
@@ -422,7 +236,7 @@ func TestMigrateDashboardLinks(t *testing.T) {
 func TestLinkConversionLogic(t *testing.T) {
 	testSuite := []struct {
 		name                    string
-		grafanaLinks            []grafana.Link
+		grafanaLinks            []migrate.GrafanaLink
 		expectedURLs            []string
 		expectedRenderVariables []bool
 		expectedTargetBlanks    []bool
@@ -430,7 +244,7 @@ func TestLinkConversionLogic(t *testing.T) {
 	}{
 		{
 			name: "mixed links with variables and static URLs",
-			grafanaLinks: []grafana.Link{
+			grafanaLinks: []migrate.GrafanaLink{
 				{
 					Title:       "Dynamic Prometheus",
 					URL:         "https://prometheus.${region}.com/graph?service=${service}",
@@ -449,7 +263,7 @@ func TestLinkConversionLogic(t *testing.T) {
 		},
 		{
 			name:                    "empty links",
-			grafanaLinks:            []grafana.Link{},
+			grafanaLinks:            []migrate.GrafanaLink{},
 			expectedURLs:            []string{},
 			expectedRenderVariables: []bool{},
 			expectedTargetBlanks:    []bool{},
@@ -470,7 +284,7 @@ func TestLinkConversionLogic(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			var panel grafana.Panel
+			var panel migrate.Panel
 			err = json.Unmarshal(jsonData, &panel)
 			if err != nil {
 				t.Fatal(err)

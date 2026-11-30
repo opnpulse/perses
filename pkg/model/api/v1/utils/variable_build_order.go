@@ -29,9 +29,7 @@ import (
 
 // Not similar to variable validation regex (\w*?[^0-9]\w*), because some PromQL expression may need variable name with only number
 // For example in PromQL, in the function `label_replace`, it used the syntax $1, $2, for the placeholder.
-// It also supports the curly braces syntax ${var}, including the field path ${var.field} and the format ${var:format},
-// to align with the frontend.
-var variableSyntaxRegexp = regexp.MustCompile(`\$(\w+)|\$\{(\w+)(?:\.[^:^}]+)?(?::[^}]+)?\}`)
+var variableSyntaxRegexp = regexp.MustCompile(`\$(\w+)`)
 
 type VariableGroup struct {
 	Variables []string
@@ -109,7 +107,7 @@ func buildVariableDependencies(variables []dashboard.Variable, projectVariables 
 		var tmpUndefinedDeps []string
 		for _, match := range matches {
 			// match[0] is the string that is matching the regexp (including the $)
-			// match[1] is the name of the variable used, whatever the syntax used (see parseVariableUsed)
+			// match[1] is the string that is matching the group defined by the regexp. (the string without the $)
 			usedVarName := match[1]
 			if _, ok := variableNames[usedVarName]; !ok {
 				if !slices.Contains(tmpUndefinedDeps, usedVarName) {
@@ -189,9 +187,6 @@ func findAllVariableUsedInPlugin(plugin plugin.Plugin) [][]string {
 }
 
 func findAllVariableUsed(v reflect.Value, matches *[][]string) {
-	if !v.IsValid() {
-		return
-	}
 	if len(v.Type().PkgPath()) > 0 {
 		// the field is not exported, so no need to look at it as we won't be able to set it in a later stage
 		return
@@ -244,11 +239,6 @@ func parseVariableUsed(str string) [][]string {
 	matches := variableSyntaxRegexp.FindAllStringSubmatch(str, -1)
 	var result [][]string
 	for _, match := range matches {
-		// match[1] is the variable name when using the syntax $var.
-		// match[2] is the variable name when using the syntax ${var}, ${var.field} or ${var:format}.
-		if len(match[1]) == 0 {
-			match[1] = match[2]
-		}
 		if _, err := strconv.Atoi(match[1]); err != nil {
 			// We want to keep only variables that are not only a number.
 			// A number that represents a variable is not meaningful, and so we don't want to consider it.

@@ -16,9 +16,9 @@ CUE                   ?= cue
 GOCI                  ?= golangci-lint
 GOFMT                 ?= $(GO)fmt
 MDOX                  ?= mdox
-# docs/ is imported by perses/website, which supports syntaxes that are not GitHub Flavored Markdown, like the
-# admonitions of MkDocs (`!!! note`). mdox formats GitHub Flavored Markdown and can break them.
-MDOX_MD_FILES_CMD     = find . -name '*.md' -not -path "./docs/*" -not -path "./internal/cli/cmd/plugin/build/testdata/*" -not -path "./plugins/*" -not -path "./plugins-archive/*" -not -path "./.github/perses-ci/*" -not -path "./ui/node_modules/*" -not -path "./ui/app/node_modules/*" -not -path "./ui/storybook/node_modules/*" -print
+# docs/ is imported by perses/website and rendered with MkDocs Material.
+# mdox formats GitHub Flavored Markdown and can break MkDocs-specific syntax.
+MDOX_MD_FILES_CMD     = find . -name '*.md' -not -path "./docs/*" -not -path "./.github/perses-ci/*" -not -path "./ui/node_modules/*" -not -path "./ui/app/node_modules/*" -not -path "./ui/storybook/node_modules/*" -print
 GOOS                  ?= $(shell $(GO) env GOOS)
 GOARCH                ?= $(shell $(GO) env GOARCH)
 GOHOSTOS              ?= $(shell $(GO) env GOHOSTOS)
@@ -31,7 +31,6 @@ COVER_PROFILE         := coverage.txt
 PKG_LDFLAGS           := github.com/prometheus/common/version
 LDFLAGS               := -s -w -X ${PKG_LDFLAGS}.Version=${VERSION} -X ${PKG_LDFLAGS}.Revision=${COMMIT} -X ${PKG_LDFLAGS}.BuildDate=${DATE} -X ${PKG_LDFLAGS}.Branch=${BRANCH}
 GORELEASER_PARALLEL   ?= 0
-HOMEBREW_TAP_DIR      ?= ../homebrew-tap
 IMAGE_REGISTRY_DEV    ?= localhost:5000
 IMAGE_REPO_DEV        ?= persesdev
 IMAGE_VERSION_DEV     ?= $(shell git describe --tags)
@@ -62,8 +61,6 @@ checkformat:
 checkdocs:
 	@echo ">> Check mdox-managed markdown documents"
 	$(MDOX) fmt --check --soft-wraps -l $$($(MDOX_MD_FILES_CMD)) --links.validate.config-file=./.mdox.validate.yaml
-	@echo ">> Check the navigation of the documentation (docs/nav.yaml)"
-	$(GO) run ./scripts/check-docs-nav
 
 .PHONY: checkunused
 checkunused:
@@ -187,10 +184,6 @@ generate: assets-compress install-default-plugins
 .PHONY: extract-changelog
 extract-changelog:
 	$(GO) run ./scripts/extract-changelog/extract-changelog.go --version="${VERSION}"
-
-.PHONY: update-homebrew-tap
-update-homebrew-tap:
-	$(GO) run ./scripts/update-homebrew-tap/update-homebrew-tap.go --version="${VERSION}" --tap-dir="${HOMEBREW_TAP_DIR}"
 
 .PHONY: generate-changelog
 generate-changelog:

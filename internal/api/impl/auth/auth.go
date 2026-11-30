@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
 	apiinterface "github.com/perses/perses/internal/api/interface"
@@ -98,10 +98,6 @@ type authEndpoint interface {
 	GetAuthKind() string
 	GetSlugID() string
 	GetExtraProviderLogoutHandler() echo.HandlerFunc
-	// RefreshOIDCToken refreshes the upstream OIDC/OAuth token using the refresh token stored in the cookies,
-	// and updates the cookies accordingly.
-	// It returns the new access token, or an empty string if the token has not been refreshed.
-	RefreshOIDCToken(ctx *echo.Context) string
 }
 
 type endpoint struct {
@@ -114,7 +110,7 @@ type endpoint struct {
 	apiPrefix        string
 }
 
-func New(dao user.DAO, jwt crypto.JWT, authz authorization.Authorization, providers config.AuthenticationProviders, isAuthnEnable bool, apiPrefix string) (route.Endpoint, crypto.TokenRefresher, error) {
+func New(dao user.DAO, jwt crypto.JWT, authz authorization.Authorization, providers config.AuthenticationProviders, isAuthnEnable bool, apiPrefix string) (route.Endpoint, error) {
 	ep := &endpoint{
 		jwt:             jwt,
 		tokenManagement: tokenManagement{jwt: jwt},
@@ -134,7 +130,7 @@ func New(dao user.DAO, jwt crypto.JWT, authz authorization.Authorization, provid
 	for _, provider := range providers.OIDC {
 		oidcEp, err := newOIDCEndpoint(provider, jwt, dao, authz, apiPrefix)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		ep.endpoints = append(ep.endpoints, oidcEp)
 	}
@@ -143,11 +139,11 @@ func New(dao user.DAO, jwt crypto.JWT, authz authorization.Authorization, provid
 	for _, provider := range providers.OAuth {
 		oauthEp, err := newOAuthEndpoint(provider, jwt, dao, authz, apiPrefix)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		ep.endpoints = append(ep.endpoints, oauthEp)
 	}
-	return ep, ep.getTokenRefresher(), nil
+	return ep, nil
 }
 
 func (e *endpoint) CollectRoutes(g *route.Group) {
@@ -164,7 +160,7 @@ func (e *endpoint) CollectRoutes(g *route.Group) {
 	}
 }
 
-func (e *endpoint) refresh(ctx *echo.Context) error {
+func (e *endpoint) refresh(ctx echo.Context) error {
 	// First, let's try to get the refresh token from the Cookie
 	var refreshToken string
 	refreshTokenCookie, err := ctx.Cookie(crypto.CookieKeyRefreshToken)
@@ -185,19 +181,10 @@ func (e *endpoint) refresh(ctx *echo.Context) error {
 	if err != nil {
 		return apiinterface.HandleBadRequestError(err.Error())
 	}
-	accessToken, err := e.tokenManagement.accessToken(claims.Subject, claims.ProviderInfo, claims.PersistedClaims, ctx.SetCookie)
+	accessToken, err := e.tokenManagement.accessToken(claims.Subject, claims.ProviderInfo, ctx.SetCookie)
 	if err != nil {
 		return err
 	}
-
-	// Refresh the OIDC token if the provider supports it
-	for _, ep := range e.endpoints {
-		if ep.GetAuthKind() == claims.ProviderKind && ep.GetSlugID() == claims.ProviderID {
-			ep.RefreshOIDCToken(ctx)
-			break
-		}
-	}
-
 	return ctx.JSON(http.StatusOK, oauth2.Token{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
@@ -206,11 +193,9 @@ func (e *endpoint) refresh(ctx *echo.Context) error {
 	})
 }
 
-func (e *endpoint) logout(ctx *echo.Context) error {
+func (e *endpoint) logout(ctx echo.Context) error {
 	jwtHeaderPayloadCookie, signatureCookie := e.jwt.DeleteAccessTokenCookie()
 	ctx.SetCookie(e.jwt.DeleteRefreshTokenCookie())
-	ctx.SetCookie(e.jwt.DeleteOIDCTokenCookie())
-	ctx.SetCookie(e.jwt.DeleteOIDCRefreshTokenCookie())
 	ctx.SetCookie(jwtHeaderPayloadCookie)
 	ctx.SetCookie(signatureCookie)
 
@@ -235,34 +220,13 @@ func (e *endpoint) logout(ctx *echo.Context) error {
 	return ctx.Redirect(302, prefix)
 }
 
-// getTokenRefresher returns a TokenRefresher that can be used by the proxy endpoint
-// to refresh the upstream OIDC/OAuth token when it expires before the Perses session token.
-func (e *endpoint) getTokenRefresher() crypto.TokenRefresher {
-	return func(ctx *echo.Context) string {
-		refreshTokenCookie, err := ctx.Cookie(crypto.CookieKeyRefreshToken)
-		if err != nil || refreshTokenCookie.Value == "" {
-			return ""
-		}
-		claims, err := e.jwt.ValidateRefreshToken(refreshTokenCookie.Value)
-		if err != nil {
-			return ""
-		}
-		for _, ep := range e.endpoints {
-			if ep.GetAuthKind() == claims.ProviderKind && ep.GetSlugID() == claims.ProviderID {
-				return ep.RefreshOIDCToken(ctx)
-			}
-		}
-		return ""
-	}
-}
-
 // withOAuthErrorMdw applies to the handler a middleware that the error is well managed in oauth2.0 context.
 // This will transform any oauth2.0 retrieve token error into a bad request error, as suggested in the specs:
 // https://www.rfc-editor.org/rfc/rfc6749#section-5.2
 // https://www.rfc-editor.org/rfc/rfc8628#section-3.5
 // Otherwise, and only if the error is not an explicit Perses or HTTP error, we send back an opaque InternalError.
 func withOAuthErrorMdw(handler echo.HandlerFunc) echo.HandlerFunc {
-	return func(ctx *echo.Context) error {
+	return func(ctx echo.Context) error {
 		err := handler(ctx)
 		if err == nil {
 			return nil

@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	"github.com/sirupsen/logrus"
 )
@@ -61,9 +61,6 @@ func HandleError(err error) error {
 	if databaseModel.IsKeyConflict(err) {
 		return echo.NewHTTPError(http.StatusConflict, ConflictError.message)
 	}
-	if databaseModel.IsKeyBadRequest(err) {
-		return echo.NewHTTPError(http.StatusBadRequest, BadRequestError.message)
-	}
 
 	if errors.Is(err, InternalError) {
 		return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
@@ -87,10 +84,10 @@ func HandleError(err error) error {
 		return echo.NewHTTPError(http.StatusUnsupportedMediaType, err.Error())
 	}
 
-	if echo.StatusCode(err) != 0 {
-		// The error is coming from the echo framework (for example, because the route doesn't exist) or it is already an HTTP error.
-		// In this particular case, we shouldn't touch to the error and let it like that.
-		// Note: the errors predefined by echo (like echo.ErrNotFound) are not *echo.HTTPError, they only carry an HTTP status.
+	var HTTPError *echo.HTTPError
+	if errors.As(err, &HTTPError) {
+		// The error is coming from the echo framework likely because the route doesn't exist.
+		// In this particular case, we shouldn't touch to the error and let it like that
 		return err
 	}
 	logrus.WithError(err).Error("unexpected error not handled")

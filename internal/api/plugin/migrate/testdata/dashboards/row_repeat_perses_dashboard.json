@@ -15,7 +15,9 @@
       {
         "kind": "ListVariable",
         "spec": {
-          "display": {},
+          "display": {
+            "hidden": false
+          },
           "defaultValue": "value1",
           "allowAllValue": false,
           "allowMultiple": false,

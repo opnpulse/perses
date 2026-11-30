@@ -37,12 +37,12 @@ type serviceDiscovery struct {
 	kubeClient    *kubernetes.Clientset
 }
 
-func (d *serviceDiscovery) discover(decodedSchema []*cuetils.Node) ([]*discoveredDatasource, error) {
+func (d *serviceDiscovery) discover(decodedSchema []*cuetils.Node) ([]*v1.GlobalDatasource, error) {
 	response, err := d.kubeClient.CoreV1().Services(d.namespace).List(context.Background(), metav1.ListOptions{LabelSelector: d.labelSelector})
 	if err != nil {
 		return nil, err
 	}
-	var result []*discoveredDatasource
+	var result []*v1.GlobalDatasource
 	for _, item := range response.Items {
 		if len(d.cfg.ServiceType) != 0 && d.cfg.ServiceType != string(item.Spec.Type) {
 			logrus.Tracef("service type %q doesn't match the configured service type %q", item.Spec.Type, d.cfg.ServiceType)
@@ -53,11 +53,7 @@ func (d *serviceDiscovery) discover(decodedSchema []*cuetils.Node) ([]*discovere
 			return nil, convertErr
 		}
 		if dts != nil {
-			result = append(result, &discoveredDatasource{
-				datasource:  dts,
-				labels:      item.Labels,
-				annotations: item.Annotations,
-			})
+			result = append(result, dts)
 		}
 	}
 	return result, nil

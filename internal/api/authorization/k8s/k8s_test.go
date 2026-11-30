@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	v1Role "github.com/perses/perses/pkg/model/api/v1/role"
 	"github.com/stretchr/testify/assert"
@@ -86,16 +86,6 @@ func (m *mockAuthenticator) AuthenticateRequest(req *http.Request) (*authenticat
 
 type mockAuthorizer struct {
 	client authorizationclient.AuthorizationV1Interface
-}
-
-func (m *mockAuthorizer) ConditionsAwareAuthorize(ctx context.Context, a authorizer.Attributes) authorizer.ConditionsAwareDecision {
-	//TODO implement me
-	panic("implement me")
-}
-
-func (m *mockAuthorizer) EvaluateConditions(ctx context.Context, decision authorizer.ConditionsAwareDecision, data authorizer.ConditionsData) (authorized authorizer.Decision, reason string, err error) {
-	//TODO implement me
-	panic("implement me")
 }
 
 func (m *mockAuthorizer) Authorize(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {

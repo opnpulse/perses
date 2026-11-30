@@ -1,14 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src"],
-  "exclude": ["**/*.stories.*", "**/*.test.*", "**/*.map", "src/setup-tests.ts"],
+  "exclude": ["**/*.stories.*", "**/*.test.*", "**/*.map"],
   "compilerOptions": {
-    "noEmit": false,
-    "outDir": "./dist/lib",
-    "rootDir": "./src",
     "emitDeclarationOnly": true,
     "declaration": true,
-    "declarationMap": true,
     "preserveWatchOutput": true
   }
 }

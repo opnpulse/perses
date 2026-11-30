@@ -14,7 +14,7 @@
 package utils
 
 import (
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/pkg/model/api"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 )
@@ -49,16 +49,13 @@ const (
 	PathProject            = "projects"
 	PathRole               = "roles"
 	PathRoleBinding        = "rolebindings"
-	PathSchemas            = "schemas"
 	PathSecret             = "secrets"
 	PathUnsaved            = "unsaved"
 	PathUser               = "users"
-	PathPermissions        = "permissions"
 	PathCurrentUser        = "user"
 	PathVariable           = "variables"
 	PathView               = "view"
 	PathWhoAmI             = "whoami"
-	PathSearch             = "search"
 	ContextKeyAnonymous    = "anonymous"
 
 	ParamOwner  = "owner"
@@ -73,23 +70,23 @@ var ProjectResourcePathList = []string{
 	PathDashboard, PathEphemeralDashboard, PathDatasource, PathFolder, PathRole, PathRoleBinding, PathSecret, PathVariable,
 }
 
-func GetNameParameter(ctx *echo.Context) string {
+func GetNameParameter(ctx echo.Context) string {
 	return ctx.Param(ParamName)
 }
 
-func GetProjectParameter(ctx *echo.Context) string {
+func GetProjectParameter(ctx echo.Context) string {
 	return ctx.Param(ParamProject)
 }
 
-func GetOwnerParameter(ctx *echo.Context) string {
+func GetOwnerParameter(ctx echo.Context) string {
 	return ctx.Param(ParamOwner)
 }
 
-func GetFolderParameter(ctx *echo.Context) string {
+func GetFolderParameter(ctx echo.Context) string {
 	return ctx.Param(ParamFolder)
 }
 
-func IsAnonymous(ctx interface{ Get(key string) any }) bool {
+func IsAnonymous(ctx echo.Context) bool {
 	// When there is an anonymous endpoint, the user is not set in the context.
 	// During the authorization process, this is something that must be considered.
 	value := ctx.Get(ContextKeyAnonymous)

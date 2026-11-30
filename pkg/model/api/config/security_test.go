@@ -23,62 +23,8 @@ import (
 	"github.com/perses/perses/pkg/model/api/v1/role"
 	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/perses/spec/go/common"
-	"github.com/sirupsen/logrus"
-	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
-
-func TestContentSecurityPolicy_Verify(t *testing.T) {
-	testSuite := []struct {
-		title    string
-		yaml     string
-		expected ContentSecurityPolicy
-	}{
-		{
-			title:    "default policy",
-			yaml:     "",
-			expected: ContentSecurityPolicy{Policy: DefaultContentSecurityPolicy},
-		},
-		{
-			title: "custom policy",
-			yaml: `
-content_security_policy:
-  policy: "script-src 'self'; object-src 'none'"
-`,
-			expected: ContentSecurityPolicy{Policy: "script-src 'self'; object-src 'none'"},
-		},
-		{
-			title: "policy written on several lines",
-			yaml: `
-content_security_policy:
-  policy: |
-    script-src 'self' 'unsafe-eval';
-    object-src   'none'
-`,
-			expected: ContentSecurityPolicy{Policy: "script-src 'self' 'unsafe-eval'; object-src 'none'"},
-		},
-		{
-			title: "disabled policy",
-			yaml: `
-content_security_policy:
-  disable: true
-`,
-			expected: ContentSecurityPolicy{Disable: true},
-		},
-	}
-
-	for _, test := range testSuite {
-		t.Run(test.title, func(t *testing.T) {
-			security := Security{}
-			require.NoError(t, config.NewResolver[Security]().
-				SetConfigData([]byte(test.yaml)).
-				Resolve(&security).
-				Verify())
-			assert.Equal(t, test.expected, security.ContentSecurityPolicy)
-		})
-	}
-}
 
 // TestSecurity_VerifyK8s checks that the k8s authz can't be enabled alongside native authz
 func TestSecurity_VerifyK8s(t *testing.T) {
@@ -318,104 +264,6 @@ cors:
 	}
 }
 
-func TestCORSConfig_Verify(t *testing.T) {
-	testSuite := []struct {
-		title            string
-		config           CORSConfig
-		expectedOrigins  []string
-		expectedWarnings []string
-		errMessage       string
-	}{
-		{
-			title:  "disabled CORS is not verified",
-			config: CORSConfig{AllowCredentials: true},
-		},
-		{
-			title:           "every origin is allowed by default",
-			config:          CORSConfig{Enable: true},
-			expectedOrigins: []string{"*"},
-		},
-		{
-			title:           "exact origins",
-			config:          CORSConfig{Enable: true, AllowOrigins: []string{"https://perses.dev", "http://localhost:3000"}, AllowCredentials: true},
-			expectedOrigins: []string{"https://perses.dev", "http://localhost:3000"},
-		},
-		{
-			title:            "wildcard patterns are deprecated",
-			config:           CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "https://perses.dev", "https://app?.perses.dev"}},
-			expectedOrigins:  []string{"https://*.perses.dev", "https://perses.dev", "https://app?.perses.dev"},
-			expectedWarnings: []string{`"https://*.perses.dev" of security.cors.allow_origins is a wildcard pattern`, `"https://app?.perses.dev" of security.cors.allow_origins is a wildcard pattern`},
-		},
-		{
-			title:           "'*' after an exact origin without credentials",
-			config:          CORSConfig{Enable: true, AllowOrigins: []string{"https://perses.dev", "*"}},
-			expectedOrigins: []string{"https://perses.dev", "*"},
-		},
-		{
-			title:            "'*' after an exact origin is deprecated with credentials",
-			config:           CORSConfig{Enable: true, AllowOrigins: []string{"https://perses.dev", "*", "*"}, AllowCredentials: true},
-			expectedOrigins:  []string{"https://perses.dev", "*", "*"},
-			expectedWarnings: []string{"security.cors.allow_origins contains '*' while security.cors.allow_credentials is true"},
-		},
-		{
-			title:           "'*' after a wildcard pattern is deprecated with credentials",
-			config:          CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "*"}, AllowCredentials: true},
-			expectedOrigins: []string{"https://*.perses.dev", "*"},
-			expectedWarnings: []string{
-				"security.cors.allow_origins contains '*' while security.cors.allow_credentials is true",
-				`"https://*.perses.dev" of security.cors.allow_origins is a wildcard pattern`,
-			},
-		},
-		{
-			title:      "'*' as first origin cannot be used with credentials",
-			config:     CORSConfig{Enable: true, AllowOrigins: []string{"*", "https://perses.dev"}, AllowCredentials: true},
-			errMessage: "security.cors.allow_credentials cannot be true when the first entry of security.cors.allow_origins is '*'",
-		},
-		{
-			title:      "the default origin cannot be used with credentials",
-			config:     CORSConfig{Enable: true, AllowCredentials: true},
-			errMessage: "security.cors.allow_credentials cannot be true when the first entry of security.cors.allow_origins is '*'",
-		},
-	}
-	for _, test := range testSuite {
-		t.Run(test.title, func(t *testing.T) {
-			origHooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
-			t.Cleanup(func() {
-				logrus.StandardLogger().ReplaceHooks(origHooks)
-			})
-			hook := logrustest.NewLocal(logrus.StandardLogger())
-
-			err := test.config.Verify()
-			if test.errMessage != "" {
-				assert.ErrorContains(t, err, test.errMessage)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, test.expectedOrigins, test.config.AllowOrigins)
-			var warnings []string
-			for _, entry := range hook.AllEntries() {
-				if entry.Level == logrus.WarnLevel {
-					warnings = append(warnings, entry.Message)
-				}
-			}
-			require.Len(t, warnings, len(test.expectedWarnings))
-			for i, expectedWarning := range test.expectedWarnings {
-				assert.Contains(t, warnings[i], expectedWarning)
-				assert.Contains(t, warnings[i], "in v0.58.0")
-				assert.Contains(t, warnings[i], "https://github.com/perses/perses/issues/4721")
-			}
-		})
-	}
-}
-
-func TestIsCORSOriginPattern(t *testing.T) {
-	assert.False(t, IsCORSOriginPattern("*"))
-	assert.False(t, IsCORSOriginPattern("https://perses.dev"))
-	assert.True(t, IsCORSOriginPattern("https://*.perses.dev"))
-	assert.True(t, IsCORSOriginPattern("https://app?.perses.dev"))
-	assert.True(t, IsCORSOriginPattern("http://localhost:*"))
-}
-
 // This test looks to ensure backwards compatibility for existing configs, checking that defining
 // the check_latest_update_interval and guest_permissions at their old locations copies them to
 // their new ones
@@ -454,9 +302,8 @@ security:
 						SameSite: SameSite(http.SameSiteLaxMode),
 						Secure:   false,
 					},
-					EncryptionKey:         secret.Hidden(hex.EncodeToString([]byte("=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"))),
-					ContentSecurityPolicy: ContentSecurityPolicy{Policy: DefaultContentSecurityPolicy},
-					EnableAuth:            true,
+					EncryptionKey: secret.Hidden(hex.EncodeToString([]byte("=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"))),
+					EnableAuth:    true,
 					Authorization: AuthorizationConfig{
 						Provider: AuthorizationProvider{
 							Native: NativeAuthorizationProvider{
@@ -501,9 +348,6 @@ security:
 				Frontend: Frontend{
 					ImportantDashboards: nil,
 					Information:         "",
-					AutoRefresh: AutoRefresh{
-						Options: defaultAutoRefreshOptions,
-					},
 				},
 				Plugin: Plugin{
 					Path:         "plugins",
@@ -511,21 +355,6 @@ security:
 				},
 				Provisioning: ProvisioningConfig{
 					Interval: common.Duration(defaultInterval),
-				},
-				Datasource: DatasourceConfig{
-					Proxy: DatasourceProxyConfig{
-						HTTP: HTTPProxyConfig{
-							MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
-							MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
-							DefaultTimeout:      DefaultHTTPProxyTimeout,
-							MaxTimeout:          DefaultHTTPProxyTimeout,
-						},
-					},
-				},
-				Search: Search{
-					CheckLatestUpdateInterval: common.Duration(defaultCacheInterval),
-					ExcludedChars:             nil,
-					IndexKeys:                 IndexKeys{Dashboard: []string{"metadata.name", "spec.display.name"}},
 				},
 			},
 		},

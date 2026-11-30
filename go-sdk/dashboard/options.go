@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/perses/perses/go-sdk/annotation"
 	"github.com/perses/perses/go-sdk/datasource"
 	panelgroup "github.com/perses/perses/go-sdk/panel-group"
 	"github.com/perses/perses/go-sdk/variable"
@@ -106,44 +105,11 @@ func Duration(seconds time.Duration) Option {
 	}
 }
 
-// Timezone sets Spec.Timezone on the dashboard.
-//
-// Accepted values:
-//   - "" (empty): leave unset so lower-priority defaults apply
-//   - "local": use the browser's local timezone
-//   - any IANA timezone name (e.g. "UTC", "Europe/Paris", "America/New_York")
-//
-// When set, this value takes precedence over user preference, server default, and browser local
-// in the timezone resolution hierarchy. See docs/concepts/timezone.md.
-func Timezone(tz string) Option {
-	return func(builder *Builder) error {
-		if err := validateDashboardTimezone(tz); err != nil {
-			return err
-		}
-		builder.Dashboard.Spec.Timezone = tz
-		return nil
-	}
-}
-
-func validateDashboardTimezone(tz string) error {
-	if tz == "" || tz == "local" {
-		return nil
-	}
-	if _, err := time.LoadLocation(tz); err != nil {
-		return fmt.Errorf("invalid timezone %q: %w", tz, err)
-	}
-	return nil
-}
-
 func AddPanelGroup(title string, options ...panelgroup.Option) Option {
 	return func(builder *Builder) error {
 		r, err := panelgroup.New(title, options...)
 		if err != nil {
 			return err
-		}
-
-		if r.PanelsWidth < 1 || r.PanelsWidth > 24 {
-			return fmt.Errorf("panel group %q: panel width must be between 1 and 24, got %d", r.Title, r.PanelsWidth)
 		}
 
 		if builder.Dashboard.Spec.Layouts == nil {
@@ -164,18 +130,10 @@ func AddPanelGroup(title string, options ...panelgroup.Option) Option {
 
 		gridLayoutSpec.Display.Collapse = buildCollapsedSpec(r.IsCollapsed)
 
-		// Same layout as the CUE SDK (cue/dac-utils/panelgroup): panels wrap to a new line
-		// after panelsPerLine panels, so a line never exceeds the 24 columns of the grid.
-		maxPanelsPerLine := 24 / r.PanelsWidth
-		panelsPerLine := maxPanelsPerLine
-		if r.PanelsPerLine > 0 {
-			panelsPerLine = min(r.PanelsPerLine, maxPanelsPerLine)
-		}
-
 		for i := range r.Panels {
 			panelRef := fmt.Sprintf("%d_%d", len(builder.Dashboard.Spec.Layouts), i)
-			x := (i % panelsPerLine) * r.PanelsWidth
-			y := (i / panelsPerLine) * r.PanelsHeight
+			x := (len(gridLayoutSpec.Items) * r.PanelsWidth) % 24
+			y := (len(gridLayoutSpec.Items) * r.PanelsWidth) / 24 * r.PanelsHeight
 			gridLayoutSpec.Items = append(gridLayoutSpec.Items, dashboard.GridItem{
 				X:      x,
 				Y:      y,
@@ -266,18 +224,6 @@ func AddDatasource(name string, options ...datasource.Option) Option {
 			builder.Dashboard.Spec.Datasources = make(map[string]*datasourceSpec.Spec)
 		}
 		builder.Dashboard.Spec.Datasources[name] = &ds.Spec
-		return nil
-	}
-}
-
-// AddAnnotation adds an annotation to the dashboard.
-func AddAnnotation(name string, options ...annotation.Option) Option {
-	return func(builder *Builder) error {
-		a, err := annotation.New(name, options...)
-		if err != nil {
-			return err
-		}
-		builder.Dashboard.Spec.Annotations = append(builder.Dashboard.Spec.Annotations, a.Annotation)
 		return nil
 	}
 }

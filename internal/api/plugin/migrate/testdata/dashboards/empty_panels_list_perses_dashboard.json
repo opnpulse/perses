@@ -11,7 +11,7 @@
     "display": {
       "name": "test dashboard"
     },
-    "duration": "6h",
+    "duration": "1h",
     "layouts": [],
     "panels": {}
   }

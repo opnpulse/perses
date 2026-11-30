@@ -14,7 +14,7 @@
 import { useQuery, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
 import { Duration } from 'date-fns';
 import { fetchJson, Permission, StatusError } from '@perses-dev/client';
-import { DurationString } from '@perses-dev/spec';
+import { DashboardSelector, DurationString } from '@perses-dev/spec';
 import buildURL from './url-builder';
 
 const resource = 'config';
@@ -186,22 +186,9 @@ export interface TimeRangeConfig {
   options?: DurationString[];
 }
 
-// ImportantDashboardSelector selects one dashboard, or every dashboard of the project when `dashboard` is omitted.
-export interface ImportantDashboardSelector {
-  project: string;
-  dashboard?: string;
-}
-
-export interface ImportantDashboardGroup {
-  title?: string;
-  description?: string;
-  dashboards?: ImportantDashboardSelector[];
-}
-
 export interface FrontendConfig {
   enable_keyboard_shortcuts?: boolean;
-  // The server sends groups; the flat list of selectors is the format of older servers.
-  important_dashboards?: Array<ImportantDashboardGroup | ImportantDashboardSelector>;
+  important_dashboards?: DashboardSelector[];
   information?: string;
   explorer: ExplorerConfig;
   time_range?: TimeRangeConfig;

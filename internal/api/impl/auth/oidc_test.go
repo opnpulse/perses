@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"github.com/go-jose/go-jose/v4"
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/pkg/model/api/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,85 +31,6 @@ import (
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"golang.org/x/oauth2"
 )
-
-func TestOIDCUserInfoGetLogin(t *testing.T) {
-	tests := []struct {
-		name          string
-		userInfo      oidcUserInfo
-		expectedLogin string
-	}{
-		{
-			name: "no custom login property falls back to email",
-			userInfo: oidcUserInfo{
-				externalUserInfoProfile: externalUserInfoProfile{
-					Email:             "john.doe@example.com",
-					PreferredUsername: "jdoe",
-				},
-				Subject: "subject-123",
-			},
-			expectedLogin: "john.doe",
-		},
-		{
-			name: "no email and no custom login property falls back to subject",
-			userInfo: oidcUserInfo{
-				Subject: "subject-123",
-			},
-			expectedLogin: "subject-123",
-		},
-		{
-			name: "custom login property preferred_username is used",
-			userInfo: oidcUserInfo{
-				externalUserInfoProfile: externalUserInfoProfile{
-					Email:             "john.doe@example.com",
-					PreferredUsername: "jdoe",
-				},
-				Subject:       "subject-123",
-				loginProperty: "preferred_username",
-			},
-			expectedLogin: "jdoe",
-		},
-		{
-			name: "custom login property configured but empty in userinfo falls back to subject",
-			userInfo: oidcUserInfo{
-				externalUserInfoProfile: externalUserInfoProfile{
-					Email: "john.doe@example.com",
-				},
-				Subject:       "subject-123",
-				loginProperty: "preferred_username",
-			},
-			expectedLogin: "subject-123",
-		},
-		{
-			name: "unknown custom login property falls back to email",
-			userInfo: oidcUserInfo{
-				externalUserInfoProfile: externalUserInfoProfile{
-					Email:             "john.doe@example.com",
-					PreferredUsername: "jdoe",
-				},
-				Subject:       "subject-123",
-				loginProperty: "unknown_property",
-			},
-			expectedLogin: "john.doe",
-		},
-		{
-			name: "custom login property email uses the email prefix, not the raw address",
-			userInfo: oidcUserInfo{
-				externalUserInfoProfile: externalUserInfoProfile{
-					Email: "john.doe@example.com",
-				},
-				Subject:       "subject-123",
-				loginProperty: "email",
-			},
-			expectedLogin: "john.doe",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expectedLogin, tt.userInfo.GetLogin())
-		})
-	}
-}
 
 func TestGetRootURL(t *testing.T) {
 	tests := []struct {

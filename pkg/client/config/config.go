@@ -172,17 +172,14 @@ func NewRESTClient(config RestConfigClient) (*perseshttp.RESTClient, error) {
 		httpClient = oauthConfig.Client(ctx)
 	}
 	if config.K8sAuth != nil {
-		baseRoundTripper := roundTripper
-		if httpClient != nil {
-			baseRoundTripper = httpClient.Transport
+		token, getTokenErr := config.K8sAuth.GetToken()
+		if getTokenErr != nil {
+			return nil, getTokenErr
 		}
-		roundTripper, err = config.K8sAuth.WrapRoundTripper(baseRoundTripper)
-		if err != nil {
-			return nil, err
+		if len(config.Headers) == 0 {
+			config.Headers = map[string]string{}
 		}
-		if httpClient != nil {
-			httpClient.Transport = roundTripper
-		}
+		config.Headers["Authorization"] = fmt.Sprintf("Bearer %s", token)
 	}
 
 	if httpClient == nil {

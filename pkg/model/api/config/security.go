@@ -20,9 +20,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/sirupsen/logrus"
@@ -30,16 +27,6 @@ import (
 
 const (
 	defaultEncryptionKey = "e=dz;`M'5Pjvy^Sq3FVBkTC@N9?H/gua"
-	// DefaultContentSecurityPolicy is the Content-Security-Policy sent with the pages of the UI when no policy is
-	// configured:
-	//   - script-src 'self' 'unsafe-eval': only the scripts served by Perses (the UI and the plugins) can run.
-	//     It blocks the inline scripts, the inline event handlers and the javascript: URLs, which is how a script
-	//     injected in the content of a dashboard would run. 'unsafe-eval' is allowed as the module federation runtime,
-	//     which loads the plugins, relies on it.
-	//   - object-src 'none': no <object> or <embed> element can load content.
-	//   - base-uri 'self': a <base> element can only use a URL of the Perses origin, so it can't make the relative URLs
-	//     point to another website.
-	DefaultContentSecurityPolicy = "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'self'"
 )
 
 type SameSite http.SameSite
@@ -59,7 +46,7 @@ func ParseSameSite(s string) (SameSite, error) {
 	case SameSiteStrictMode:
 		return SameSite(http.SameSiteStrictMode), nil
 	default:
-		return 0, fmt.Errorf("cookie same_site %q mode not known", s)
+		return 0, fmt.Errorf("cookie same_site %q mode not knowm", s)
 	}
 }
 
@@ -152,70 +139,6 @@ type CORSConfig struct {
 	MaxAge           int      `json:"max_age,omitempty" yaml:"max_age,omitempty"`
 }
 
-func (c *CORSConfig) Verify() error {
-	if !c.Enable {
-		return nil
-	}
-	if len(c.AllowOrigins) == 0 {
-		// Every origin is allowed by default.
-		c.AllowOrigins = []string{"*"}
-	}
-	if c.AllowCredentials {
-		// The entries are checked in order, so every origin receives 'Access-Control-Allow-Origin: *' when '*' comes first.
-		if c.AllowOrigins[0] == "*" {
-			return errors.New("security.cors.allow_credentials cannot be true when the first entry of security.cors.allow_origins is '*' (its default value is [\"*\"]): " +
-				"every origin then receives the response header 'Access-Control-Allow-Origin: *', which the browsers reject for the requests with credentials. " +
-				"Set security.cors.allow_origins to the list of the allowed origins instead")
-		}
-		if slices.Contains(c.AllowOrigins, "*") {
-			// TODO: return an error instead in v0.58.0, like echo v5 does natively, see https://github.com/perses/perses/issues/4721
-			logrus.Warn("security.cors.allow_origins contains '*' while security.cors.allow_credentials is true: the origins not matched by an entry before '*' " +
-				"receive the response header 'Access-Control-Allow-Origin: *', which the browsers reject for the requests with credentials. " +
-				"This configuration is deprecated and will be rejected in v0.58.0. Remove '*' from security.cors.allow_origins, or set security.cors.allow_credentials to false. " +
-				"See https://github.com/perses/perses/issues/4721")
-		}
-	}
-	for _, origin := range c.AllowOrigins {
-		if IsCORSOriginPattern(origin) {
-			// TODO: return an error instead in v0.58.0, see https://github.com/perses/perses/issues/4721
-			logrus.Warnf("the entry %q of security.cors.allow_origins is a wildcard pattern. The wildcard patterns are deprecated and will be removed in v0.58.0. "+
-				"List the exact origins instead. See https://github.com/perses/perses/issues/4721", origin)
-		}
-	}
-	return nil
-}
-
-// IsCORSOriginPattern tells if the given allowed origin is a wildcard pattern,
-// where '*' matches 0 or more characters and '?' matches exactly 1 character.
-// The value '*' alone is not a pattern: it allows every origin.
-func IsCORSOriginPattern(origin string) bool {
-	return origin != "*" && strings.ContainsAny(origin, "*?")
-}
-
-// ContentSecurityPolicy is the configuration of the Content-Security-Policy header sent with the pages of the UI.
-// The header restricts what the browser is allowed to run in the Perses origin, as a second layer of protection
-// against a script injected in the content of a dashboard.
-type ContentSecurityPolicy struct {
-	// Disable stops sending the Content-Security-Policy header with the pages of the UI.
-	Disable bool `json:"disable" yaml:"disable"`
-	// Policy is the value of the Content-Security-Policy header. When empty, DefaultContentSecurityPolicy is used.
-	// The policy can be written on several lines: consecutive whitespaces, including newlines, are replaced by a single
-	// space.
-	Policy string `json:"policy,omitempty" yaml:"policy,omitempty"`
-}
-
-func (c *ContentSecurityPolicy) Verify() error {
-	if c.Disable {
-		return nil
-	}
-	// A header value can't contain a newline, and the whitespaces are not significant in a policy.
-	c.Policy = strings.Join(strings.Fields(c.Policy), " ")
-	if len(c.Policy) == 0 {
-		c.Policy = DefaultContentSecurityPolicy
-	}
-	return nil
-}
-
 type Security struct {
 	// Readonly will deactivate any HTTP POST, PUT, DELETE endpoint
 	Readonly bool `json:"readonly" yaml:"readonly"`
@@ -223,8 +146,8 @@ type Security struct {
 	Cookie Cookie `json:"cookie" yaml:"cookie"`
 	// EncryptionKey is the secret key used to encrypt and decrypt sensitive data
 	// stored in the database such as the password of the basic auth for a datasource.
-	// In case authentication is enabled, it is also used to encrypt the access and refresh token used for authentication.
-	// Therefore, if auth is enabled, and you did not set this key, Perses will not start and will return an error.
+	// Note that if it is not provided, it will use a default value.
+	// On a production instance, you should set this key.
 	// Also note the key size must be exactly 32 bytes long as we are using AES-256 to encrypt the data.
 	EncryptionKey secret.Hidden `json:"encryption_key,omitempty" yaml:"encryption_key,omitempty"`
 	// EncryptionKeyFile is the path to file containing the secret key
@@ -238,21 +161,10 @@ type Security struct {
 	Authentication AuthenticationConfig `json:"authentication,omitempty" yaml:"authentication,omitempty"`
 	// Configuration for the CORS middleware.
 	CORS CORSConfig `json:"cors,omitempty" yaml:"cors"`
-	// ContentSecurityPolicy is the configuration of the Content-Security-Policy header sent with the pages of the UI.
-	ContentSecurityPolicy ContentSecurityPolicy `json:"content_security_policy" yaml:"content_security_policy"`
-	// SecretFileAllowedDirectories is the list of absolute directories from which the Secrets and GlobalSecrets
-	// are allowed to read files (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile,
-	// tlsConfig.caFile/certFile/keyFile).
-	// When empty (default), any file reference in a Secret or a GlobalSecret is rejected.
-	// This prevents a user allowed to create a secret from exfiltrating arbitrary files from the server.
-	SecretFileAllowedDirectories []string `json:"secret_file_allowed_directories,omitempty" yaml:"secret_file_allowed_directories,omitempty"`
 }
 
 func (s *Security) Verify() error {
 	if len(s.EncryptionKey) == 0 && len(s.EncryptionKeyFile) == 0 {
-		if s.EnableAuth {
-			return fmt.Errorf("encryption_key or encryption_key_file must be provided when auth is enabled")
-		}
 		logrus.Warning("encryption_key is not provided and therefore it will use a default one. For production instance you should provide the key.")
 		s.EncryptionKey = defaultEncryptionKey
 	}
@@ -289,17 +201,6 @@ func (s *Security) Verify() error {
 
 	if (s.Authorization.Provider.Kubernetes.Enable && !s.Authentication.Providers.KubernetesProvider.Enable) || (!s.Authorization.Provider.Kubernetes.Enable && s.Authentication.Providers.KubernetesProvider.Enable) {
 		return errors.New("kubernetes authorization and authentication providers must be enabled at the same time")
-	}
-
-	for i, dir := range s.SecretFileAllowedDirectories {
-		if !filepath.IsAbs(dir) {
-			return fmt.Errorf("secret_file_allowed_directories: %q must be an absolute path", dir)
-		}
-		cleaned := filepath.Clean(dir)
-		if cleaned == string(filepath.Separator) {
-			return errors.New("secret_file_allowed_directories: the root directory is not allowed")
-		}
-		s.SecretFileAllowedDirectories[i] = cleaned
 	}
 
 	return nil

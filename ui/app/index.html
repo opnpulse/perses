@@ -38,7 +38,22 @@
       <div id="loader" class="loading">
         <img id="loader-logo" alt="logo" style="width:10%;display:none" />
       </div>
-      <script src="<%= htmlRspackPlugin.files.publicPath %><%= loaderFile %>"></script>
+      <script>
+        const isDarkTheme = localStorage.getItem('perses-dark-theme-enabled') === 'true';
+        if (isDarkTheme) {
+          document.getElementById('loader').classList.add('dark-theme');
+        }
+        fetch('/api/v1/branding')
+          .then(function(r) { return r.json(); })
+          .then(function(b) {
+            if (b && b.logo) {
+              var img = document.getElementById('loader-logo');
+              img.src = b.logo;
+              img.style.display = '';
+            }
+          })
+          .catch(function() {});
+      </script>
     </div>
   </body>
 </html>

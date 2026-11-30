@@ -18,8 +18,10 @@ import (
 	dashboardVariable "github.com/perses/spec/cue/dashboard/variable"
 )
 
-#kind:     string
-#name:     string
-#display?: dashboardVariable.#Display
+#kind: string
+#name: string
+#display?: dashboardVariable.#Display & {
+	hidden: bool | *false
+}
 
 variable: dashboard.#Variable

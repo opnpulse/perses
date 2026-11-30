@@ -6,9 +6,6 @@ The RBAC API includes four kinds of resources: `GlobalRole`, `Role`, `GlobalRole
 
 The RBAC implementation in Perses is heavily inspired by Kubernetes' RBAC model.
 
-> **Tip:** When using an external OIDC/OAuth provider, roles can also be assigned automatically
-> based on token claims. See [Claim-Based Role Assignment](./authentication.md#claim-based-role-assignment).
-
 ## Role and GlobalRole
 
 An RBAC `Role` or `GlobalRole` defines a set of permissions (rules). Permissions are purely additive, meaning there are
@@ -136,4 +133,4 @@ To do that, there are multiple mechanisms:
 ## Kubernetes
 
 When enabled in config, Perses can use Kubernetes RBAC for Namespaces, PersesDashboards (operator CRD), and PersesDatasources (operator CRD). 
-More information can be found in the [config docs](../configuration/configuration.md).All other permissions for a user are pulled from the `authorization.provider.native.guest_permissions` permission set. 
+More information can be found in the [config docs](../configuration/configuration.md).All other permissions for a user are pulled from the `authorization.guest_permissions` permission set. 

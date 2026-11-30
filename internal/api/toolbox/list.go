@@ -16,11 +16,9 @@ package toolbox
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/brunoga/deep"
-	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v4"
 	"github.com/perses/common/async"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/pkg/model/api"
@@ -46,7 +44,7 @@ func buildRawMapFromList(rows []json.RawMessage) map[string]json.RawMessage {
 	return result
 }
 
-func (t *toolbox[T, K, V]) list(ctx *echo.Context, parameters apiInterface.Parameters, query V) (any, error) {
+func (t *toolbox[T, K, V]) list(ctx echo.Context, parameters apiInterface.Parameters, query V) (any, error) {
 	projectQueryParameter := query.GetProjectQueryParam()
 	if len(projectQueryParameter) > 0 {
 		if !t.caseSensitive {
@@ -95,7 +93,7 @@ func (t *toolbox[T, K, V]) list(ctx *echo.Context, parameters apiInterface.Param
 	return t.metadataOrFullList(query)
 }
 
-func (t *toolbox[T, K, V]) listWhenPermissionIsActivated(ctx *echo.Context, parameters apiInterface.Parameters, q V) (any, error) {
+func (t *toolbox[T, K, V]) listWhenPermissionIsActivated(ctx echo.Context, parameters apiInterface.Parameters, q V) (any, error) {
 	scope, err := role.GetScope(string(t.kind))
 	if err != nil {
 		return nil, err
@@ -126,9 +124,9 @@ func (t *toolbox[T, K, V]) listWhenPermissionIsActivated(ctx *echo.Context, para
 		return t.metadataOrFullList(q)
 	}
 
-	// The wildcard means global access and must never be forwarded to the database as a literal project name.
-	// It can be returned alone or mixed with real projects (e.g. k8s lists authorized namespaces alongside it).
-	if slices.Contains(projects, modelV1.WildcardProject) {
+	// In case, there is one result; it can mean the user has global access to the resource across the project.
+	// Or it can mean he has access to only one project. If he has global access, then we should return the complete list.
+	if len(projects) == 1 && projects[0] == modelV1.WildcardProject {
 		return t.metadataOrFullList(q)
 	}
 
@@ -161,8 +159,8 @@ func (t *toolbox[T, K, V]) listWhenPermissionIsActivated(ctx *echo.Context, para
 }
 
 func (t *toolbox[T, K, V]) listProjectWhenPermissionIsActivated(projects []string, query V) (any, error) {
-	// The wildcard means global access, whether alone or mixed with real projects, so return the complete list.
-	if slices.Contains(projects, modelV1.WildcardProject) {
+	// User has global access to all projects and should get the complete list.
+	if projects[0] == modelV1.WildcardProject {
 		return t.metadataOrFullList(query)
 	}
 
@@ -221,11 +219,7 @@ func (t *toolbox[T, K, V]) metadataOrFullList(query V) (any, error) {
 
 func (t *toolbox[T, K, V]) asyncMetadataOrFullList(project string, query V) func() (any, error) {
 	return func() (any, error) {
-		q, err := deep.Copy(query)
-		if err != nil {
-			return nil, err
-		}
-		q.SetProjectQueryParam(project)
-		return t.metadataOrFullList(q)
+		query.SetProjectQueryParam(project)
+		return t.metadataOrFullList(query)
 	}
 }

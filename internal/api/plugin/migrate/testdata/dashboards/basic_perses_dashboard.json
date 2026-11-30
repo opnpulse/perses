@@ -30,7 +30,8 @@
         "spec": {
           "display": {
             "name": "My Text Box Variable",
-            "description": "This Text box variable should be translated into a TextVariable in Perses, with constant flag set to false"
+            "description": "This Text box variable should be translated into a TextVariable in Perses, with constant flag set to false",
+            "hidden": false
           },
           "value": "<placeholder text>",
           "name": "MyTextBox"
@@ -39,7 +40,9 @@
       {
         "kind": "ListVariable",
         "spec": {
-          "display": {},
+          "display": {
+            "hidden": false
+          },
           "defaultValue": "1",
           "allowAllValue": false,
           "allowMultiple": false,
@@ -212,7 +215,6 @@
         }
       }
     ],
-    "duration": "1h",
-    "refreshInterval": "1m"
+    "duration": "1h"
   }
 }

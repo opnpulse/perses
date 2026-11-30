@@ -12,20 +12,18 @@
 // limitations under the License.
 
 import { DataGrid, GridRow, GridColumnHeaders } from '@mui/x-data-grid';
-import type { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
+import { memo, ReactElement, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
 import { NoDataOverlay } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { memo, useMemo } from 'react';
-
-import { useDefaultRowsPerPage } from '../../context/Config';
-import type { DataGridProperties, CommonRow } from '../datagrid';
 import {
-  getDataGridInitialStateSortByDisplayName,
+  DataGridProperties,
+  CommonRow,
+  DATA_GRID_INITIAL_STATE_SORT_BY_DISPLAY_NAME,
   GridToolbar,
   PAGE_SIZE_OPTIONS,
   DATA_GRID_STYLES,
   DATA_GRID_SLOT_PROPS,
-  usePersistedDataGridState,
 } from '../datagrid';
 
 // https://mui.com/x/react-data-grid/performance/
@@ -42,52 +40,41 @@ function NoEphemeralDashboardRowOverlay(): ReactElement {
   return <NoDataOverlay resource="ephemeral dashboards" />;
 }
 
-const SLOTS_WITHOUT_TOOLBAR = { noRowsOverlay: NoEphemeralDashboardRowOverlay };
-const SLOTS_WITH_TOOLBAR = {
-  toolbar: GridToolbar,
-  row: MemoizedRow,
-  columnHeaders: MemoizedColumnHeaders,
-  noRowsOverlay: NoEphemeralDashboardRowOverlay,
-};
-const getRowId = (row: Row): string => row.name;
-
-const EPHEMERAL_DASHBOARD_GRID_STYLES = {
-  ...DATA_GRID_STYLES,
-  // Row clicks no longer navigate; keep the pointer cursor on the name link only.
-  '& .MuiDataGrid-row:hover': {
-    cursor: 'default',
-  },
-};
-
 export function EphemeralDashboardDataGrid(props: DataGridProperties<Row>): ReactElement {
-  const defaultRowsPerPage = useDefaultRowsPerPage();
-  const { columns, rows, initialState, storageKey, hideToolbar, isLoading } = props;
+  const { columns, rows, initialState, hideToolbar, isLoading } = props;
+
+  const navigate = useNavigate();
 
   // Merging default initial state with the props initial state (props initial state will overwrite properties)
   const mergedInitialState = useMemo(() => {
     return {
-      ...getDataGridInitialStateSortByDisplayName(defaultRowsPerPage),
-      ...initialState,
+      ...DATA_GRID_INITIAL_STATE_SORT_BY_DISPLAY_NAME,
+      ...(initialState || {}),
     } as GridInitialStateCommunity;
-  }, [defaultRowsPerPage, initialState]);
-  const persistedState = usePersistedDataGridState(storageKey, mergedInitialState);
+  }, [initialState]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
       <DataGrid
-        disableRowSelectionOnClick
+        onRowClick={(params) => navigate(`/projects/${params.row.project}/ephemeraldashboards/${params.row.name}`)}
         rows={rows}
         columns={columns}
-        getRowId={getRowId}
+        getRowId={(row) => row.name}
         loading={isLoading}
-        slots={hideToolbar ? SLOTS_WITHOUT_TOOLBAR : SLOTS_WITH_TOOLBAR}
+        slots={
+          hideToolbar
+            ? { noRowsOverlay: NoEphemeralDashboardRowOverlay }
+            : {
+                toolbar: GridToolbar,
+                row: MemoizedRow,
+                columnHeaders: MemoizedColumnHeaders,
+                noRowsOverlay: NoEphemeralDashboardRowOverlay,
+              }
+        }
         pageSizeOptions={PAGE_SIZE_OPTIONS}
-        initialState={persistedState.initialState}
-        onColumnVisibilityModelChange={persistedState.onColumnVisibilityModelChange}
-        onSortModelChange={persistedState.onSortModelChange}
-        onPaginationModelChange={persistedState.onPaginationModelChange}
+        initialState={mergedInitialState}
         slotProps={DATA_GRID_SLOT_PROPS}
-        sx={EPHEMERAL_DASHBOARD_GRID_STYLES}
+        sx={DATA_GRID_STYLES}
       />
     </div>
   );

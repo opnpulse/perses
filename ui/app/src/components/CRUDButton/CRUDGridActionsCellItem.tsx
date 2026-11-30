@@ -13,13 +13,12 @@
 
 import { Tooltip } from '@mui/material';
 import { GridActionsCellItem } from '@mui/x-data-grid';
-import type { Action, Scope } from '@perses-dev/client';
-import type { ReactElement } from 'react';
-
+import { ReactElement } from 'react';
+import { Action, Scope } from '@perses-dev/client';
 import { CRUDAction } from './CRUDAction';
 
 interface CRUDGridActionsCellItemProps {
-  icon: ReactElement;
+  icon: JSX.Element;
   label: string;
   action?: Action;
   scope?: Scope;

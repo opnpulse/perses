@@ -148,7 +148,7 @@ func (s *service) update(entity *v1.Project, parameters apiInterface.Parameters)
 	return entity, nil
 }
 
-func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
+func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
 	//projectName := parameters.Name
 	//if err := s.folderDAO.DeleteAll(projectName); err != nil {
 	//	logrus.WithError(err).Error("unable to delete all folders")
@@ -179,7 +179,7 @@ func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) err
 	//	return err
 	//}
 	//if s.authz.IsEnabled() {
-	//	if err := s.authz.RefreshPermissions(); err != nil {
+	//	if err := s.authz.RefreshPermissionsAndRoles(); err != nil {
 	//		return err
 	//	}
 	//}

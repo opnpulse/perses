@@ -12,26 +12,24 @@
 // limitations under the License.
 
 import { Box, Stack } from '@mui/material';
-import type { ProjectResource } from '@perses-dev/client';
-import type { DashboardSelector } from '@perses-dev/spec';
-import type { ReactElement } from 'react';
-import { useState } from 'react';
+import { ReactElement, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
+import { DashboardSelector } from '@perses-dev/spec';
+import { ProjectResource } from '@perses-dev/client';
 import { CreateProjectDialog, CreateDashboardDialog } from '../../components/dialogs';
+import { useIsMobileSize } from '../../utils/browser-size';
 import { useDashboardCreateAllowedProjects } from '../../context/Authorization';
 import { useIsEphemeralDashboardEnabled, useHasImportantDashboards } from '../../context/Config';
-import { useIsMobileSize } from '../../utils/browser-size';
-import { HomeViewHeroSection } from './HomeViewHeroSection';
-import { ImportantDashboards } from './ImportantDashboards';
-import { Projects } from './Projects';
 import { RecentDashboards } from './RecentDashboards';
+import { Projects } from './Projects';
+import { ImportantDashboards } from './ImportantDashboards';
+import { HomeViewHeroSection } from './HomeViewHeroSection';
 
 function HomeView(): ReactElement {
   // Navigate to the project page if the project has been successfully added
   const navigate = useNavigate();
   const isMobileSize = useIsMobileSize();
-  const { data: userProjects } = useDashboardCreateAllowedProjects();
+  const userProjects = useDashboardCreateAllowedProjects();
   const isEphemeralDashboardEnabled = useIsEphemeralDashboardEnabled();
   const hasImportantDashboards = useHasImportantDashboards();
 
@@ -59,7 +57,7 @@ function HomeView(): ReactElement {
   };
 
   return (
-    <Stack sx={{ width: '100%', overflowX: 'hidden' }} m={isMobileSize ? 1 : 2} gap={3}>
+    <Stack sx={{ width: '100%', overflowX: 'hidden', m: isMobileSize ? 1 : 2, mt: isMobileSize ? 2 : 3.5 }} gap={3}>
       <HomeViewHeroSection
         userProjects={userProjects}
         onAddProjectClick={handleAddProjectDialogOpen}
@@ -100,7 +98,7 @@ function HomeView(): ReactElement {
       </Box>
 
       <Box>
-        <Projects />
+        <Projects onAddProjectClick={handleAddProjectDialogOpen} />
       </Box>
     </Stack>
   );

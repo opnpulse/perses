@@ -11,7 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Page } from '@playwright/test';
+import { Page } from '@playwright/test';
+import { escapeRegExp } from '../utils';
 
 const recentDashboardListId = 'recent-dashboard-list';
 
@@ -75,11 +76,10 @@ export class AppHomePage {
   }
 
   async clickRecentDashboardItem(projectName: string, dashboardName: string): Promise<void> {
-    const projectSegment = encodeURIComponent(projectName);
-    const dashboardSegment = encodeURIComponent(dashboardName);
-    const href = `/projects/${projectSegment}/dashboards/${dashboardSegment}`;
-    const dashboardLink = this.page.locator(`#${recentDashboardListId}`).locator(`a[href="${href}" i]`);
-    await dashboardLink.click();
+    const dashboardButton = this.page
+      .locator(`#${recentDashboardListId}`)
+      .getByRole('row', { name: new RegExp(`^${escapeRegExp(projectName)}\\s+${escapeRegExp(dashboardName)}$`, 'i') });
+    await dashboardButton.click();
   }
 
   async clickImportantDashboardItem(projectName: string, dashboardName: string): Promise<void> {
@@ -92,16 +92,5 @@ export class AppHomePage {
 
   async searchDashboardOrProject(search: string): Promise<void> {
     await this.page.getByLabel('Search a Project or a Dashboard').locator('input').fill(search);
-  }
-
-  /**
-   * Switches to the other theme with the button of the header, displayed when the authentication is disabled.
-   * @param theme - The theme to switch to.
-   */
-  async switchTheme(theme: 'light' | 'dark'): Promise<void> {
-    const themeButton = this.page.getByRole('button', { name: 'Theme', exact: true });
-    await themeButton.click();
-    // The icon of the button shows the theme in use.
-    await themeButton.locator(`#${theme}`).waitFor();
   }
 }

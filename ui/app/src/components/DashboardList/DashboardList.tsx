@@ -12,190 +12,105 @@
 // limitations under the License.
 
 import { Stack } from '@mui/material';
-import type { EphemeralDashboardInfo, FolderResource } from '@perses-dev/client';
-import { getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import type { DashboardSelector } from '@perses-dev/spec';
-import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { GridColDef, GridRowParams } from '@mui/x-data-grid';
+import DeleteIcon from 'mdi-material-ui/DeleteOutline';
+import PencilIcon from 'mdi-material-ui/Pencil';
+import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
+import { ReactElement, useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
-import { useDashboardCreateAllowedProjects } from '../../context/Authorization';
+import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
+import { EphemeralDashboardInfo, DashboardResource } from '@perses-dev/client';
+import { DashboardSelector } from '@perses-dev/spec';
+import { useDeleteDashboardMutation } from '../../model/dashboard-client';
+import { CreateDashboardDialog, DeleteResourceDialog, EditDashboardDialog } from '../dialogs';
+import { CRUDGridActionsCellItem } from '../CRUDButton/CRUDGridActionsCellItem';
+import {
+  CREATED_AT_COL_DEF,
+  DISPLAY_NAME_COL_DEF,
+  ListProperties,
+  PROJECT_COL_DEF,
+  UPDATED_AT_COL_DEF,
+  VERSION_COL_DEF,
+} from '../list';
 import { useNavHistory } from '../../context/DashboardNavHistory';
-import type { PartialDashboardResource } from '../../model/dashboard-client';
-import { getDashboard, useDeleteDashboardMutation } from '../../model/dashboard-client';
-import type { SearchProjectResource } from '../../model/search-client';
-import { AddFolderDialog } from '../dialogs/AddFolderDialog';
-import { CreateDashboardDialog } from '../dialogs/CreateDashboardDialog';
-import { DeleteFolderDialog } from '../dialogs/DeleteFolderDialog';
-import { DeleteResourceDialog } from '../dialogs/DeleteResourceDialog';
-import { EditDashboardDialog } from '../dialogs/EditDashboardDialog';
-import { EditFolderDialog } from '../dialogs/EditFolderDialog';
-import DashboardTreeList from './DashboardTreeList';
+import { DashboardDataGrid, Row } from './DashboardDataGrid';
 
-type editDashboardAction = { type: 'editDashboard'; target: SearchProjectResource };
-type duplicateDashboardAction = { type: 'duplicateDashboard'; target: SearchProjectResource };
-type deleteDashboardAction = { type: 'deleteDashboard'; target: SearchProjectResource };
-type deleteFolderAction = { type: 'deleteFolder'; target: FolderResource; path: string[] };
-type editFolderAction = {
-  type: 'editFolder';
-  target: FolderResource;
-  availableDashboards: Map<string, DashboardListRow>;
-  path: string[];
-};
-type addFolder = {
-  type: 'addFolder';
-  target: FolderResource;
-  availableDashboards: Map<string, DashboardListRow>;
-  path: string[];
-};
-type openDialogAction =
-  | editDashboardAction
-  | duplicateDashboardAction
-  | deleteDashboardAction
-  | editFolderAction
-  | addFolder
-  | deleteFolderAction
-  | { type: 'none' };
-type openDialogActionType = openDialogAction['type'];
-
-export interface DashboardListRow {
-  index: number;
-  project: string;
-  name: string;
-  displayName: string;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-  tags: string[];
-  viewedAt?: string;
-}
-
-export interface DashboardListProperties {
-  dashboardList: SearchProjectResource[];
-  folderList: FolderResource[];
-  isLoading: boolean;
+export interface DashboardListProperties extends ListProperties {
+  dashboardList: DashboardResource[];
   isEphemeralDashboardEnabled: boolean;
 }
 
 /**
- * Display dashboards in a tree style.
+ * Display dashboards in a table style.
  * @param props.dashboardList Contains all dashboards to display
+ * @param props.hideToolbar Hide toolbar if enabled
+ * @param props.initialState Provide a way to override default initialState
  * @param props.isLoading Display a loading circle if enabled
  * @param props.isEphemeralDashboardEnabled Display switch button if ephemeral dashboards are enabled in copy dialog.
  */
 export function DashboardList(props: DashboardListProperties): ReactElement {
   const navigate = useNavigate();
-  const { dashboardList, folderList, isLoading, isEphemeralDashboardEnabled } = props;
+  const { dashboardList, hideToolbar, isLoading, initialState, isEphemeralDashboardEnabled } = props;
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const deleteDashboardMutation = useDeleteDashboardMutation();
-  // TODO: a temporary copy creates an 'EphemeralDashboard', which has its own 'create' permission.
-  // The projects are currently filtered on the 'Dashboard' permission only; the backend still enforces RBAC.
-  const { data: dashboardCreateAllowedProjects, isPending: isDashboardCreateAllowedProjectsPending } =
-    useDashboardCreateAllowedProjects();
-  let duplicationDisabledReason: string | undefined;
-  if (isDashboardCreateAllowedProjectsPending) {
-    duplicationDisabledReason = 'Loading projects...';
-  } else if (dashboardCreateAllowedProjects.length === 0) {
-    duplicationDisabledReason = "Missing 'create' permission in any project for 'Dashboard' kind";
-  }
   const navHistory = useNavHistory();
-  const dashboardsRows = useMemo(() => {
+
+  const getDashboard = useCallback(
+    (project: string, name: string) => {
+      return dashboardList.find(
+        (dashboard) => dashboard.metadata.project === project && dashboard.metadata.name === name
+      );
+    },
+    [dashboardList]
+  );
+
+  const rows = useMemo(() => {
     const historyMap = new Map(navHistory.map((h) => [`${h.project}/${h.name}`, h.date]));
-    return dashboardList.map<DashboardListRow>((dashboard, index) => {
-      const viewedAt = historyMap.get(`${dashboard.metadata.project}/${dashboard.metadata.name}`);
+    // When the same dashboard name exists in several folders, prefix the display name with the
+    // folder so the rows stay distinguishable in this flat list.
+    const nameFreq: Record<string, number> = {};
+    dashboardList.forEach((dashboard) => {
+      const name = dashboard.metadata.name;
+      nameFreq[name] = (nameFreq[name] ?? 0) + 1;
+    });
+
+    return dashboardList.map<Row>((dashboard, index) => {
+      const folder = dashboard.metadata.folderName ?? dashboard.metadata.folder;
+      const name = dashboard.metadata.name;
+      const baseDisplayName = getResourceDisplayName(dashboard);
+      const isDuplicate = (nameFreq[name] ?? 0) > 1;
+      const displayName = isDuplicate ? `${folder} / ${baseDisplayName}` : baseDisplayName;
+
       return {
         index,
         project: dashboard.metadata.project,
-        name: dashboard.metadata.name,
-        displayName: dashboard.displayName,
+        folder,
+        name,
+        displayName,
         version: dashboard.metadata.version ?? 0,
         createdAt: dashboard.metadata.createdAt ?? '',
         updatedAt: dashboard.metadata.updatedAt ?? '',
-        tags: dashboard.metadata.tags ?? [],
-        viewedAt,
+        viewedAt: historyMap.get(`${dashboard.metadata.project}/${name}`),
       };
     });
   }, [dashboardList, navHistory]);
 
-  const dashboardsMap = useMemo(() => {
-    const map = new Map<string, Map<string, DashboardListRow>>();
-    dashboardsRows.forEach((dashboard) => {
-      const projectMap = map.get(dashboard.project) ?? new Map<string, DashboardListRow>();
-      projectMap.set(dashboard.name, dashboard);
-      map.set(dashboard.project, projectMap);
-    });
-    return map;
-  }, [dashboardsRows]);
+  const [targetedDashboard, setTargetedDashboard] = useState<DashboardResource>();
+  const [isDuplicateDashboardDialogStateOpened, setDuplicateDashboardDialogStateOpened] = useState<boolean>(false);
+  const [isRenameDashboardDialogStateOpened, setRenameDashboardDialogStateOpened] = useState<boolean>(false);
+  const [isDeleteDashboardDialogStateOpened, setDeleteDashboardDialogStateOpened] = useState<boolean>(false);
 
-  const [activeDialog, setActiveDialog] = useState<openDialogAction>({ type: 'none' });
-
-  const openDialog = useCallback(
-    (dialog: openDialogActionType) => (project: string, name: string, path?: string[]) => (): void => {
-      switch (dialog) {
-        case 'editDashboard':
-        case 'duplicateDashboard':
-        case 'deleteDashboard': {
-          const dashboard = dashboardsMap.get(project)?.get(name);
-          const dashboardResource = dashboard ? dashboardList[dashboard.index] : undefined;
-          if (dashboardResource) {
-            setActiveDialog({ type: dialog, target: dashboardResource });
-          }
-          break;
-        }
-        case 'editFolder': {
-          const target = folderList.find((folder) => folder.metadata.name === (path?.[0] ?? name));
-          if (target) {
-            setActiveDialog({
-              type: 'editFolder',
-              target,
-              availableDashboards: dashboardsMap.get(project) ?? new Map(),
-              path: [...(path ?? []), name].slice(1),
-            });
-          }
-          break;
-        }
-        case 'addFolder': {
-          const target = folderList.find((folder) => folder.metadata.name === (path?.[0] ?? name));
-          if (target) {
-            setActiveDialog({
-              type: 'addFolder',
-              target,
-              availableDashboards: dashboardsMap.get(project) ?? new Map(),
-              path: [...(path ?? []), name].slice(1),
-            });
-          }
-          break;
-        }
-        case 'deleteFolder': {
-          const target = folderList.find((folder) => folder.metadata.name === (path?.[0] ?? name));
-          if (!target) break;
-          setActiveDialog({
-            type: 'deleteFolder',
-            target: target,
-            path: [...(path ?? []), name].slice(1),
-          });
-          break;
-        }
-      }
+  const handleRenameButtonClick = useCallback(
+    (project: string, name: string) => (): void => {
+      setTargetedDashboard(getDashboard(project, name));
+      setRenameDashboardDialogStateOpened(true);
     },
-    [dashboardList, dashboardsMap, folderList],
+    [getDashboard]
   );
 
-  const handleRenameButtonClick = useMemo(() => openDialog('editDashboard'), [openDialog]);
-  const handleDuplicateButtonClick = useMemo(() => openDialog('duplicateDashboard'), [openDialog]);
-  const handleDeleteButtonClick = useMemo(() => openDialog('deleteDashboard'), [openDialog]);
-  const handleEditFolderButtonClick = useMemo(() => openDialog('editFolder'), [openDialog]);
-  const handleAddFolderButtonClick = useMemo(() => openDialog('addFolder'), [openDialog]);
-  const handleDeleteFolderButtonClick = useMemo(() => openDialog('deleteFolder'), [openDialog]);
-
-  const closeDialog = useCallback(() => setActiveDialog({ type: 'none' }), []);
-
-  // The dashboard list only contains metadata: the full dashboard is fetched when the user confirms the duplication.
-  // It also guarantees the copy is based on the latest version of the dashboard, and not on an outdated cached one.
   const handleDashboardDuplication = useCallback(
     (dashboardInfo: DashboardSelector | EphemeralDashboardInfo) => {
-      if (activeDialog.type === 'duplicateDashboard') {
-        const targetedDashboard = activeDialog.target;
+      if (targetedDashboard) {
         if ('ttl' in dashboardInfo) {
           navigate(`/projects/${targetedDashboard.metadata.project}/ephemeraldashboard/new`, {
             state: {
@@ -203,7 +118,9 @@ export function DashboardList(props: DashboardListProperties): ReactElement {
               spec: {
                 ...targetedDashboard.spec,
                 ttl: dashboardInfo.ttl,
-                display: { name: dashboardInfo.dashboard },
+                display: {
+                  name: dashboardInfo.dashboard,
+                },
               },
             },
           });
@@ -215,49 +132,32 @@ export function DashboardList(props: DashboardListProperties): ReactElement {
                 name: dashboardInfo.dashboard,
                 spec: {
                   ...targetedDashboard.spec,
-                  display: { name: dashboardInfo.dashboard },
+                  display: {
+                    name: dashboardInfo.dashboard,
+                  },
                 },
               },
             }
           );
         }
       }
-      const { project, name } = activeDialog.target.metadata;
-      getDashboard(project, name)
-        .then((dashboard) => {
-          if ('ttl' in dashboardInfo) {
-            navigate(`/projects/${dashboardInfo.project}/ephemeraldashboard/new`, {
-              state: {
-                name: dashboardInfo.dashboard,
-                spec: {
-                  ...dashboard.spec,
-                  ttl: dashboardInfo.ttl,
-                  display: { name: dashboardInfo.dashboard },
-                },
-              },
-            });
-          } else {
-            navigate(`/projects/${dashboardInfo.project}/dashboard/new`, {
-              state: {
-                name: dashboardInfo.dashboard,
-                spec: {
-                  ...dashboard.spec,
-                  display: { name: dashboardInfo.dashboard },
-                },
-              },
-            });
-          }
-        })
-        .catch((err) => exceptionSnackbar(err));
     },
-    [navigate, activeDialog, exceptionSnackbar],
+    [navigate, targetedDashboard]
+  );
+
+  const handleDuplicateButtonClick = useCallback(
+    (project: string, name: string) => (): void => {
+      setTargetedDashboard(getDashboard(project, name));
+      setDuplicateDashboardDialogStateOpened(true);
+    },
+    [getDashboard]
   );
 
   const handleDashboardDelete = useCallback(
-    (dashboard: PartialDashboardResource): Promise<void> =>
+    (dashboard: DashboardResource): Promise<void> =>
       new Promise((resolve, reject) => {
         deleteDashboardMutation.mutate(dashboard, {
-          onSuccess: (deletedDashboard: PartialDashboardResource) => {
+          onSuccess: (deletedDashboard: DashboardResource) => {
             successSnackbar(`Dashboard ${getResourceExtendedDisplayName(deletedDashboard)} was successfully deleted`);
             resolve();
           },
@@ -268,97 +168,107 @@ export function DashboardList(props: DashboardListProperties): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteDashboardMutation],
+    [exceptionSnackbar, successSnackbar, deleteDashboardMutation]
+  );
+
+  const handleDeleteButtonClick = useCallback(
+    (project: string, name: string) => (): void => {
+      setTargetedDashboard(getDashboard(project, name));
+      setDeleteDashboardDialogStateOpened(true);
+    },
+    [getDashboard]
+  );
+
+  const columns = useMemo<Array<GridColDef<Row>>>(
+    () => [
+      PROJECT_COL_DEF,
+      DISPLAY_NAME_COL_DEF,
+      VERSION_COL_DEF,
+      CREATED_AT_COL_DEF,
+      UPDATED_AT_COL_DEF,
+      {
+        field: 'actions',
+        headerName: 'Actions',
+        type: 'actions',
+        flex: 0.5,
+        minWidth: 100,
+        getActions: (params: GridRowParams<Row>): ReactElement[] => [
+          <CRUDGridActionsCellItem
+            key={params.id + '-edit'}
+            icon={<PencilIcon />}
+            label="Rename"
+            action="update"
+            scope="Dashboard"
+            project={params.row.project}
+            onClick={handleRenameButtonClick(params.row.project, params.row.name)}
+          />,
+          <CRUDGridActionsCellItem
+            key={params.id + '-duplicate'}
+            icon={<ContentCopyIcon />}
+            label="Duplicate"
+            action="create"
+            scope="Dashboard"
+            project={params.row.project}
+            onClick={handleDuplicateButtonClick(params.row.project, params.row.name)}
+          />,
+          <CRUDGridActionsCellItem
+            key={params.id + '-delete'}
+            icon={<DeleteIcon />}
+            label="Delete"
+            action="delete"
+            scope="Dashboard"
+            project={params.row.project}
+            onClick={handleDeleteButtonClick(params.row.project, params.row.name)}
+          />,
+        ],
+      },
+    ],
+    [handleRenameButtonClick, handleDuplicateButtonClick, handleDeleteButtonClick]
   );
 
   return (
     <Stack width="100%">
-      <DashboardTreeList
-        folderList={folderList}
-        dashboardsMap={dashboardsMap}
-        handleRenameButtonClick={handleRenameButtonClick}
-        handleDuplicateButtonClick={handleDuplicateButtonClick}
-        handleDeleteButtonClick={handleDeleteButtonClick}
-        handleEditFolderButtonClick={handleEditFolderButtonClick}
-        handleAddFolderButtonClick={handleAddFolderButtonClick}
-        handleDeleteFolderButtonClick={handleDeleteFolderButtonClick}
-        duplicationDisabledReason={duplicationDisabledReason}
+      <DashboardDataGrid
+        rows={rows}
+        columns={columns}
+        initialState={initialState}
+        hideToolbar={hideToolbar}
         isLoading={isLoading}
       />
-      {activeDialog.type === 'editDashboard' && (
-        <EditDashboardDialog
-          open={activeDialog.type === 'editDashboard'}
-          project={activeDialog.target.metadata.project}
-          name={activeDialog.target.metadata.name}
-          onClose={closeDialog}
-        />
-      )}
-      {activeDialog.type === 'duplicateDashboard' && (
-        <CreateDashboardDialog
-          open={activeDialog.type === 'duplicateDashboard'}
-          projects={[{ kind: 'Project', metadata: { name: activeDialog.target.metadata.project }, spec: {} }]}
-          folders={[
-            {
-              kind: 'Folder',
-              metadata: {
-                name: activeDialog.target.metadata.folderName ?? '',
-                project: activeDialog.target.metadata.project,
+      {targetedDashboard && (
+        <>
+          <EditDashboardDialog
+            open={isRenameDashboardDialogStateOpened}
+            dashboard={targetedDashboard}
+            onClose={() => setRenameDashboardDialogStateOpened(false)}
+          />
+          <CreateDashboardDialog
+            open={isDuplicateDashboardDialogStateOpened}
+            projects={[{ kind: 'Project', metadata: { name: targetedDashboard.metadata.project }, spec: {} }]}
+            folders={[
+              {
+                kind: 'Folder',
+                metadata: {
+                  name: targetedDashboard.metadata.folderName ?? '',
+                  project: targetedDashboard.metadata.project,
+                },
+                spec: {},
               },
-              spec: {},
-            },
-          ]}
-          hideProjectSelect={true}
-          mode="duplicate"
-          name={activeDialog.target.displayName}
-          onSuccess={handleDashboardDuplication}
-          onClose={closeDialog}
-          isEphemeralDashboardEnabled={isEphemeralDashboardEnabled}
-        />
-      )}
-      {activeDialog.type === 'deleteDashboard' && (
-        <DeleteResourceDialog
-          open={activeDialog.type === 'deleteDashboard'}
-          resource={{
-            kind: 'Dashboard',
-            metadata: activeDialog.target.metadata,
-            spec:
-              // If the display name is the same as the metadata name, we don't need to pass it to the delete dialog, otherwise we need to pass it.
-              // It will preserve the display name in the delete dialog and show it to the user.
-              activeDialog.target.displayName === activeDialog.target.metadata.name
-                ? undefined
-                : { display: { name: activeDialog.target.displayName } },
-          }}
-          onSubmit={(v) => handleDashboardDelete(v).then(closeDialog)}
-          onClose={closeDialog}
-        />
-      )}
-      {activeDialog.type === 'editFolder' && (
-        <EditFolderDialog
-          open={activeDialog.type === 'editFolder'}
-          folder={activeDialog.target}
-          dashboards={activeDialog.availableDashboards}
-          path={activeDialog.path}
-          onClose={closeDialog}
-          onSuccess={closeDialog}
-        />
-      )}
-      {activeDialog.type === 'addFolder' && (
-        <AddFolderDialog
-          open={activeDialog.type === 'addFolder'}
-          folder={activeDialog.target}
-          dashboards={activeDialog.availableDashboards}
-          path={activeDialog.path}
-          onClose={closeDialog}
-          onSuccess={closeDialog}
-        />
-      )}
-      {activeDialog.type === 'deleteFolder' && (
-        <DeleteFolderDialog
-          open={activeDialog.type === 'deleteFolder'}
-          folder={activeDialog.target}
-          path={activeDialog.path}
-          onClose={closeDialog}
-        />
+            ]}
+            hideProjectSelect={true}
+            mode="duplicate"
+            name={getResourceDisplayName(targetedDashboard)}
+            onSuccess={handleDashboardDuplication}
+            onClose={() => setDuplicateDashboardDialogStateOpened(false)}
+            isEphemeralDashboardEnabled={isEphemeralDashboardEnabled}
+          />
+          <DeleteResourceDialog
+            open={isDeleteDashboardDialogStateOpened}
+            resource={targetedDashboard}
+            onSubmit={(v) => handleDashboardDelete(v).then(() => setDeleteDashboardDialogStateOpened(false))}
+            onClose={() => setDeleteDashboardDialogStateOpened(false)}
+          />
+        </>
       )}
     </Stack>
   );

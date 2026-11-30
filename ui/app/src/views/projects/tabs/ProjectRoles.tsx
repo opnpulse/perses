@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { Role, RoleResource } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { Role, RoleResource } from '@perses-dev/client';
 import { RoleList } from '../../../components/roles/RoleList';
 import {
   useDeleteRoleMutation,
@@ -33,7 +31,7 @@ interface ProjectRolesProps {
 export function ProjectRoles(props: ProjectRolesProps): ReactElement {
   const { projectName, id } = props;
 
-  const { data, isPending } = useRoleList(projectName);
+  const { data, isLoading } = useRoleList(projectName);
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createRoleMutation = useCreateRoleMutation(projectName);
@@ -55,7 +53,7 @@ export function ProjectRoles(props: ProjectRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createRoleMutation],
+    [exceptionSnackbar, successSnackbar, createRoleMutation]
   );
 
   const handleRoleUpdate = useCallback(
@@ -73,7 +71,7 @@ export function ProjectRoles(props: ProjectRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateRoleMutation],
+    [exceptionSnackbar, successSnackbar, updateRoleMutation]
   );
 
   const handleRoleDelete = useCallback(
@@ -91,18 +89,17 @@ export function ProjectRoles(props: ProjectRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteRoleMutation],
+    [exceptionSnackbar, successSnackbar, deleteRoleMutation]
   );
 
   return (
     <Card id={id}>
       <RoleList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleRoleCreate}
         onUpdate={handleRoleUpdate}
         onDelete={handleRoleDelete}
-        storageKey="Role"
         initialState={{
           columns: {
             columnVisibilityModel: {

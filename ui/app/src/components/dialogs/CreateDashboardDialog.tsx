@@ -12,19 +12,7 @@
 // limitations under the License.
 
 import { Dispatch, DispatchWithoutAction, ReactElement, useEffect, useState } from 'react';
-import {
-  Alert,
-  Autocomplete,
-  Button,
-  Chip,
-  CircularProgress,
-  FormControlLabel,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-} from '@mui/material';
-import type { EphemeralDashboardInfo, ProjectResource } from '@perses-dev/client';
+import { Autocomplete, Button, Chip, CircularProgress, MenuItem, Stack, TextField } from '@mui/material';
 import { Dialog, getResourceDisplayName } from '@perses-dev/components';
 import { Controller, FormProvider, SubmitHandler, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -54,22 +42,18 @@ interface CreateDashboardProps {
 /**
  * Dialog used to create a dashboard.
  * @param props.open Define if the dialog should be opened or not.
- * @param props.projects The projects where the dashboard can be created.
- * @param props.hideProjectSelect Hide the project selection, e.g. when `projects` contains a single project.
- * @param props.defaultProject The project selected by default if it belongs to `projects`, otherwise the first one is.
+ * @param props.projects The project where the dashboard will be created.
+ * If it contains only one element, it will be used as project value and will hide the project selection.
  * @param props.onClose Provides the function to close itself.
  * @param props.onSuccess Action to perform when user confirmed.
  * @param props.isEphemeralDashboardEnabled Display switch button if ephemeral dashboards are enabled in copy dialog.
  */
 export const CreateDashboardDialog = (props: CreateDashboardProps): ReactElement => {
-  const { open, projects, folders, hideProjectSelect, mode, name, onClose, onSuccess, isEphemeralDashboardEnabled } =
-    props;
+  const { open, projects, folders, hideProjectSelect, mode, name, onClose, onSuccess } = props;
 
-  const [isTempCopyChecked, setTempCopyChecked] = useState<boolean>(false);
+  // The "temporary copy" switch is hidden in observe, so this always renders the regular duplication form.
+  const [isTempCopyChecked] = useState<boolean>(false);
   const action = mode === 'duplicate' ? 'Duplicate' : 'Create';
-  const defaultProjectName =
-    (projects.find((project) => project.metadata.name === defaultProject) ?? projects[0])?.metadata.name ?? '';
-  const sourceProject = mode === 'duplicate' ? defaultProject : undefined;
 
   // Disables closing on click out. This is a quick-win solution to make sure the currently-existing form
   // will be reset by the related child DuplicationForm component before closing.
@@ -102,15 +86,7 @@ interface DuplicationFormProps {
   onSuccess?: Dispatch<DashboardSelector | EphemeralDashboardInfo>;
 }
 
-function ProjectChangeInfo({ sourceProject }: { sourceProject: string }): ReactElement {
-  return (
-    <Alert severity="info">
-      Datasources and variables defined in the &apos;{sourceProject}&apos; project are not copied: panels relying on
-      them may not work in the selected project.
-    </Alert>
-  );
-}
-
+/* TODO: Why does it receive an array of projects and not a single project?! */
 const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => {
   const { projects, folders: foldersProp, hideProjectSelect, onClose, onSuccess } = props;
 
@@ -162,7 +138,7 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
       dashboardForm.clearErrors('dashboardName');
       setIsFormValid(true);
     }
-  }, [dashboards, dashboardName, projectName, folderName]);
+  }, [dashboards, dashboardName, projectName, folderName, dashboardForm]);
 
   const handleProcessDashboardForm: SubmitHandler<CreateDashboardValidationType> = (data) => {
     onClose();
@@ -274,8 +250,8 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
                   onChange={(_, newValue) =>
                     field.onChange(
                       Array.from(
-                        new Set(newValue.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag.length > 0)),
-                      ),
+                        new Set(newValue.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag.length > 0))
+                      )
                     )
                   }
                   renderTags={(value, getTagProps) =>
@@ -315,16 +291,15 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
 };
 
 const EphemeralDashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => {
-  const { projects, defaultProjectName, sourceProject, hideProjectSelect, onClose, onSuccess } = props;
+  const { projects, hideProjectSelect, onClose, onSuccess } = props;
 
   const ephemeralDashboardSchemaValidation = useEphemeralDashboardValidationSchema();
 
   const ephemeralDashboardForm = useForm<CreateEphemeralDashboardValidationType>({
     resolver: zodResolver(ephemeralDashboardSchemaValidation),
     mode: 'onBlur',
-    defaultValues: { dashboardName: '', projectName: defaultProjectName, ttl: '' },
+    defaultValues: { dashboardName: '', projectName: projects[0]?.metadata.name ?? '', ttl: '' },
   });
-  const projectName = useWatch({ control: ephemeralDashboardForm.control, name: 'projectName' });
 
   const processEphemeralDashboardForm: SubmitHandler<CreateEphemeralDashboardValidationType> = (data) => {
     onClose();
@@ -373,9 +348,6 @@ const EphemeralDashboardDuplicationForm = (props: DuplicationFormProps): ReactEl
                   </TextField>
                 )}
               />
-            )}
-            {sourceProject !== undefined && projectName !== sourceProject && (
-              <ProjectChangeInfo sourceProject={sourceProject} />
             )}
             <Controller
               control={ephemeralDashboardForm.control}

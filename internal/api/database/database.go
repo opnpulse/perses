@@ -28,7 +28,6 @@ import (
 	modelAPI "github.com/perses/perses/pkg/model/api"
 	"github.com/perses/perses/pkg/model/api/config"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
-	promConfig "github.com/prometheus/common/config"
 	"github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
 )
@@ -142,14 +141,12 @@ func New(conf config.Database) (databaseModel.DAO, error) {
 		}
 	} else if conf.SQL != nil {
 		c := conf.SQL
-
 		driver := c.Driver
 		if driver == "" {
 			driver = "pg"
 		}
 
-		var dsn string
-		var sqlDriver string
+		var db *sql.DB
 		var schemaName string
 		switch driver {
 		case "postgres", "pg", "psql":
@@ -160,7 +157,7 @@ func New(conf config.Database) (databaseModel.DAO, error) {
 				sslmode = "require"
 			}
 
-			dsn = fmt.Sprintf(
+			dsn := fmt.Sprintf(
 				"postgres://%s:%s@%s/%s?sslmode=%s",
 				url.QueryEscape(string(c.User)),
 				url.QueryEscape(string(c.Password)),
@@ -168,71 +165,30 @@ func New(conf config.Database) (databaseModel.DAO, error) {
 				c.DBName,
 				sslmode,
 			)
-			sqlDriver = "postgres"
+			var openErr error
+			db, openErr = sql.Open("postgres", dsn)
+			if openErr != nil {
+				return nil, openErr
+			}
 			schemaName = "public"
-			fmt.Printf("Connecting to Postgres with DSN: %s\n", dsn)
+			logrus.Infof("connecting to Postgres at %s, database %q", addrStr, c.DBName)
 
 		case "mysql":
-			mysqlConfig := mysql.Config{
-				User:                     string(c.User),
-				Passwd:                   string(c.Password),
-				Net:                      c.Net,
-				Addr:                     string(c.Addr),
-				DBName:                   c.DBName,
-				Collation:                c.Collation,
-				Loc:                      c.Loc,
-				MaxAllowedPacket:         c.MaxAllowedPacket,
-				ServerPubKey:             c.ServerPubKey,
-				Timeout:                  time.Duration(c.Timeout),
-				ReadTimeout:              time.Duration(c.ReadTimeout),
-				WriteTimeout:             time.Duration(c.WriteTimeout),
-				AllowAllFiles:            c.AllowAllFiles,
-				AllowCleartextPasswords:  c.AllowCleartextPasswords,
-				AllowFallbackToPlaintext: c.AllowFallbackToPlaintext,
-				AllowNativePasswords:     c.AllowNativePasswords,
-				AllowOldPasswords:        c.AllowOldPasswords,
-				CheckConnLiveness:        c.CheckConnLiveness,
-				ClientFoundRows:          c.ClientFoundRows,
-				ColumnsWithAlias:         c.ColumnsWithAlias,
-				InterpolateParams:        c.InterpolateParams,
-				MultiStatements:          c.MultiStatements,
-				ParseTime:                c.ParseTime,
-				RejectReadOnly:           c.RejectReadOnly,
+			mysqlConfig, err := buildMySQLConfig(c)
+			if err != nil {
+				return nil, err
 			}
-
-			// (OPTIONAL) Configure TLS
-			if c.TLSConfig != nil {
-				tlsConfig, parseErr := promConfig.NewTLSConfig(c.TLSConfig)
-				if parseErr != nil {
-					logrus.WithError(parseErr).Error("Failed to parse TLS from configuration")
-					return nil, parseErr
-				}
-				tlsConfigName := "perses-tls"
-				if err := mysql.RegisterTLSConfig(tlsConfigName, tlsConfig); err != nil {
-					logrus.WithError(err).Error("Failed to register TLS configuration for mysql connection")
-					return nil, err
-				}
-				mysqlConfig.TLSConfig = tlsConfigName
+			// Use a connector rather than a DSN: the round trip FormatDSN -> ParseDSN can alter the config
+			// (e.g. a username containing a colon is split between the username and the password).
+			connector, err := mysql.NewConnector(mysqlConfig)
+			if err != nil {
+				return nil, fmt.Errorf("invalid MySQL configuration: %w", err)
 			}
-
-			dsn = mysqlConfig.FormatDSN()
-			sqlDriver = "mysql"
+			db = sql.OpenDB(connector)
 			schemaName = c.DBName
 		default:
 			return nil, fmt.Errorf("unsupported SQL driver: %s", driver)
 		}
-
-		db, err := sql.Open(sqlDriver, dsn)
-		if err != nil {
-			return nil, err
-		}
-		// Use a connector rather than a DSN: the round trip FormatDSN -> ParseDSN can alter the config
-		// (e.g. a username containing a colon is split between the username and the password).
-		connector, err := mysql.NewConnector(mysqlConfig)
-		if err != nil {
-			return nil, fmt.Errorf("invalid MySQL configuration: %w", err)
-		}
-		db := sql.OpenDB(connector)
 		// Configure the connection pool. Retiring connections before the server's
 		// wait_timeout prevents stale connections from being reused, which is the
 		// main cause of intermittent health check ping failures.

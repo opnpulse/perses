@@ -12,21 +12,14 @@
 // limitations under the License.
 
 import { SnackbarProvider } from '@perses-dev/components';
-import { HotkeysProvider } from '@perses-dev/dashboards';
-import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
-import { lazy, Suspense } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { lazy, ReactElement, Suspense } from 'react';
 import { CookiesProvider } from 'react-cookie';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import { QueryParamProvider } from 'use-query-params';
 import { ReactRouter6Adapter } from 'use-query-params/adapters/react-router-6';
-
-// Default route is eagerly loaded
-import App from './App';
-import type { PageTitleHandle } from './components/PageTitle';
-import { PageTitle } from './components/PageTitle';
+import { HotkeysProvider } from '@openpulse/shared/dashboards/src/keyboard-shortcuts';
 import { PersesLoader } from './components/PersesLoader';
-import { PERSES_APP_CONFIG } from './config';
 import { AuthorizationProvider } from './context/Authorization';
 import {
   ConfigContextProvider,
@@ -36,7 +29,6 @@ import {
 } from './context/Config';
 import { DarkModeContextProvider } from './context/DarkMode';
 import { NavHistoryProvider } from './context/DashboardNavHistory';
-import { buildRedirectQueryString, useIsLoggedIn, useRedirectQueryParam } from './model/auth/auth-client';
 import {
   AdminRoute,
   ConfigRoute,
@@ -74,7 +66,7 @@ const queryClient = new QueryClient({
       // This sets the default to 0 retries.
       // If needed, the number of retries can be overridden in individual useQuery calls.
       retry: 0,
-      placeholderData: keepPreviousData,
+      keepPreviousData: true,
     },
   },
 });
@@ -82,7 +74,6 @@ const queryClient = new QueryClient({
 function AppProviders(): ReactElement {
   return (
     <CookiesProvider>
-      <PageTitle />
       <QueryClientProvider client={queryClient}>
         <HotkeysProvider
           defaultOptions={{
@@ -180,7 +171,6 @@ function Router(): ReactElement {
     { basename: PERSES_APP_CONFIG.api_prefix }
   );
 
-function Router(): ReactElement {
   return (
     <Suspense fallback={<PersesLoader />}>
       <RouterProvider router={router} />

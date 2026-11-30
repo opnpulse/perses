@@ -75,6 +75,8 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 		health.NewEndpoint(serviceManager.GetHealth()),
 		plugin.NewEndpoint(serviceManager.GetPlugin(), cfg.Plugin.EnableDev),
 		project.NewEndpoint(serviceManager.GetProject(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
+		schema.NewEndpoint(serviceManager.GetPlugin(), readonly),
+		search.NewEndpoint(serviceManager.GetIndex()),
 		secret.NewEndpoint(serviceManager.GetSecret(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
 		user.NewEndpoint(serviceManager.GetUser(), serviceManager.GetAuthorization(), cfg.Security.Authentication.DisableSignUp, readonly, caseSensitive, persistenceManager.GetPersesDAO()),
 		variable.NewEndpoint(cfg.Variable, serviceManager.GetVariable(), serviceManager.GetAuthorization(), readonly, caseSensitive, persistenceManager.GetPersesDAO()),
@@ -113,8 +115,10 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 		apiV1Endpoints: apiV1Endpoints,
 		apiEndpoints:   apiEndpoints,
 		proxyEndpoint: proxy.New(cfg.Datasource, persistenceManager.GetProject(), persistenceManager.GetDashboard(), persistenceManager.GetSecret(), persistenceManager.GetGlobalSecret(),
-			persistenceManager.GetDatasource(), persistenceManager.GetGlobalDatasource(), serviceManager.GetCrypto(), serviceManager.GetAuthorization()),
-		authorizationMiddlware: serviceManager.GetAuthorization().Middleware(func(_ echo.Context) bool {
+			persistenceManager.GetDatasource(), persistenceManager.GetGlobalDatasource(), serviceManager.GetCrypto(),
+			secretfile.New(cfg.Security.SecretFileAllowedDirectories), serviceManager.GetProxyGuard(), serviceManager.GetAuthorization(),
+			tokenRefresher, cfg.OpenTelemetry.Enable),
+		authorizationMiddlware: serviceManager.GetAuthorization().Middleware(func(_ *echo.Context) bool {
 			return !cfg.Security.EnableAuth
 		}),
 		apiPrefix: cfg.APIPrefix,

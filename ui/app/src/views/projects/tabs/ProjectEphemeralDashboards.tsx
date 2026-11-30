@@ -11,12 +11,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { CardProps } from '@mui/material';
-import { Card } from '@mui/material';
-import type { ReactElement } from 'react';
-
-import { EphemeralDashboardList } from '../../../components/EphemeralDashboardList/EphemeralDashboardList';
+import { Card, CardProps } from '@mui/material';
+import { ReactElement } from 'react';
 import { useEphemeralDashboardList } from '../../../model/ephemeral-dashboard-client';
+import { EphemeralDashboardList } from '../../../components/EphemeralDashboardList/EphemeralDashboardList';
 
 interface ProjectEphemeralDashboardsProps extends CardProps {
   projectName: string;
@@ -28,15 +26,14 @@ export function ProjectEphemeralDashboards({
   hideToolbar,
   ...props
 }: ProjectEphemeralDashboardsProps): ReactElement {
-  const { data, isPending } = useEphemeralDashboardList(projectName);
+  const { data, isLoading } = useEphemeralDashboardList(projectName);
 
   return (
     <Card {...props}>
       <EphemeralDashboardList
         ephemeralDashboardList={data ?? []}
         hideToolbar={hideToolbar}
-        isLoading={isPending}
-        storageKey="EphemeralDashboard"
+        isLoading={isLoading}
         initialState={{
           columns: {
             columnVisibilityModel: {

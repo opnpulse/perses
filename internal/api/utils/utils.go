@@ -81,15 +81,15 @@ func GetProjectParameter(ctx *echo.Context) string {
 	return ctx.Param(ParamProject)
 }
 
-func GetOwnerParameter(ctx echo.Context) string {
+func GetOwnerParameter(ctx *echo.Context) string {
 	return ctx.Param(ParamOwner)
 }
 
-func GetFolderParameter(ctx echo.Context) string {
+func GetFolderParameter(ctx *echo.Context) string {
 	return ctx.Param(ParamFolder)
 }
 
-func IsAnonymous(ctx echo.Context) bool {
+func IsAnonymous(ctx interface{ Get(key string) any }) bool {
 	// When there is an anonymous endpoint, the user is not set in the context.
 	// During the authorization process, this is something that must be considered.
 	value := ctx.Get(ContextKeyAnonymous)

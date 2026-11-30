@@ -11,12 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DashboardResource } from '@perses-dev/client';
-import type { ConsoleMessage } from '@playwright/test';
-
-import type { MockQueryRangeConfig } from '../pages';
+import { ConsoleMessage, test as testBase, expect } from '@playwright/test';
+import { DashboardResource } from '@openpulse/shared/client/src/model/dashboard';
 import { AppHomePage, DashboardPage } from '../pages';
-import { expect, test as testBase } from './persesTest';
 
 type DashboardTestOptions = {
   projectName: string;
@@ -41,14 +38,6 @@ type DashboardTestFixtures = {
    * page. Useful for stabilizing tests that depend on the current time.
    */
   mockNow: number;
-
-  /**
-   * Responses to return for the '/api/v1/query_range' requests, matched by
-   * query. The mocks are registered before the dashboard is opened, so the
-   * requests sent while the panels load are mocked too. Requests for other
-   * queries are sent to the backend.
-   */
-  mockQueryRangeRequests: MockQueryRangeConfig;
 
   dashboardPage: DashboardPage;
 };
@@ -84,7 +73,7 @@ async function duplicateDashboard(projectName: string, dashboardName: string, ne
   const result = await createDashboard(newDashboardJson);
   if (!result.ok) {
     throw new Error(
-      `Unable to create test dashboard '${newDashboardName}'. Failed with status '${result.status}: ${result.statusText}'. \n${await result.text()}`,
+      `Unable to create test dashboard '${newDashboardName}'. Failed with status '${result.status}: ${result.statusText}'. \n${await result.text()}`
     );
   }
 }
@@ -153,12 +142,11 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
   dashboardName: '',
   modifiesDashboard: false,
   mockNow: 0,
-  mockQueryRangeRequests: { queries: [] },
   ignoresConsoleErrors: [],
   dashboardPage: async (
-    { page, projectName, dashboardName, modifiesDashboard, mockNow, mockQueryRangeRequests, ignoresConsoleErrors },
+    { page, projectName, dashboardName, modifiesDashboard, mockNow, ignoresConsoleErrors },
     use,
-    testInfo,
+    testInfo
   ) => {
     let testDashboardName: string = dashboardName;
 
@@ -173,13 +161,6 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
     }
 
     const persesApp = new AppHomePage(page);
-    const dashboardPage = new DashboardPage(page);
-
-    if (mockQueryRangeRequests.queries.length > 0) {
-      // Panels send their queries as soon as the dashboard loads, so the mocks
-      // must be in place before navigating to it.
-      await dashboardPage.mockQueryRangeRequests(mockQueryRangeRequests);
-    }
 
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -192,8 +173,9 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
 
     await persesApp.navigateToDashboard(projectName, testDashboardName);
 
+    const dashboardPage = new DashboardPage(page);
+
     // Use the fixture value in the test.
-    // oxlint-disable-next-line react/rules-of-hooks -- Playwright's fixture callback is not a React component.
     await use(dashboardPage);
 
     await dashboardPage.cleanupMockRequests();
@@ -212,4 +194,4 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
   },
 });
 
-export { expect } from './persesTest';
+export { expect } from '@playwright/test';

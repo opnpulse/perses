@@ -12,24 +12,26 @@
 // limitations under the License.
 
 import { Stack } from '@mui/material';
-import type { GridColDef, GridRowParams } from '@mui/x-data-grid';
-import type { Action, RoleBinding } from '@perses-dev/client';
-import { getMetadataProject } from '@perses-dev/client';
-import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
+import { GridColDef, GridRowParams } from '@mui/x-data-grid';
+import { ReactElement, useCallback, useMemo, useState } from 'react';
 import PencilIcon from 'mdi-material-ui/Pencil';
-import type { ReactElement } from 'react';
-import { useCallback, useMemo, useState } from 'react';
-
-import { GlobalProject } from '../../context/Authorization';
+import DeleteIcon from 'mdi-material-ui/DeleteOutline';
+import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
+import { Action, getMetadataProject, RoleBinding } from '@perses-dev/client';
 import { useIsReadonly } from '../../context/Config';
 import { subjectsSummary } from '../../utils/role';
 import { CRUDGridActionsCellItem } from '../CRUDButton/CRUDGridActionsCellItem';
+import { GlobalProject } from '../../context/Authorization';
+import {
+  CREATED_AT_COL_DEF,
+  ListPropertiesWithCallbacks,
+  NAME_COL_DEF,
+  PROJECT_COL_DEF,
+  UPDATED_AT_COL_DEF,
+  VERSION_COL_DEF,
+} from '../list';
 import { DeleteResourceDialog } from '../dialogs';
-import type { ListPropertiesWithCallbacks } from '../list';
-import { CREATED_AT_COL_DEF, NAME_COL_DEF, PROJECT_COL_DEF, UPDATED_AT_COL_DEF, VERSION_COL_DEF } from '../list';
-import type { Row } from './RoleBindingDataGrid';
-import { RoleBindingDataGrid } from './RoleBindingDataGrid';
+import { RoleBindingDataGrid, Row } from './RoleBindingDataGrid';
 import { RoleBindingDrawer } from './RoleBindingDrawer';
 
 /**
@@ -39,20 +41,19 @@ import { RoleBindingDrawer } from './RoleBindingDrawer';
  * @param props.onUpdate Event received when an 'update' action has been requested
  * @param props.onDelete Event received when a 'delete' action has been requested
  * @param props.initialState Provide a way to override default initialState
- * @param props.storageKey Identifies the list to save its settings in the local storage
  * @param props.isLoading Display a loading circle if enabled
  */
 export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWithCallbacks<T>): ReactElement {
-  const { data, hideToolbar, onCreate, onUpdate, onDelete, initialState, storageKey, isLoading } = props;
+  const { data, hideToolbar, onCreate, onUpdate, onDelete, initialState, isLoading } = props;
   const isReadonly = useIsReadonly();
 
   const findRoleBinding = useCallback(
     (name: string, project?: string) => {
       return data.find(
-        (roleBinding) => getMetadataProject(roleBinding.metadata) === project && roleBinding.metadata.name === name,
+        (roleBinding) => getMetadataProject(roleBinding.metadata) === project && roleBinding.metadata.name === name
       );
     },
-    [data],
+    [data]
   );
 
   const rows = useMemo(() => {
@@ -65,7 +66,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
           version: roleBinding.metadata.version,
           createdAt: roleBinding.metadata.createdAt,
           updatedAt: roleBinding.metadata.updatedAt,
-        }) as Row,
+        }) as Row
     );
   }, [data]);
 
@@ -83,7 +84,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
       }
       setRoleBindingDrawerOpened(false);
     },
-    [action, onCreate, onUpdate],
+    [action, onCreate, onUpdate]
   );
 
   const handleRowClick = useCallback(
@@ -92,7 +93,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
       setAction('read');
       setRoleBindingDrawerOpened(true);
     },
-    [findRoleBinding],
+    [findRoleBinding]
   );
 
   const handleDuplicateButtonClick = useCallback(
@@ -102,7 +103,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
       setAction('create');
       setRoleBindingDrawerOpened(true);
     },
-    [findRoleBinding],
+    [findRoleBinding]
   );
 
   const handleEditButtonClick = useCallback(
@@ -112,7 +113,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
       setAction('update');
       setRoleBindingDrawerOpened(true);
     },
-    [findRoleBinding],
+    [findRoleBinding]
   );
 
   const handleDeleteButtonClick = useCallback(
@@ -120,7 +121,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
       setTargetedRoleBinding(findRoleBinding(name, project));
       setDeleteRoleBindingDialogOpened(true);
     },
-    [findRoleBinding],
+    [findRoleBinding]
   );
 
   const columns = useMemo<Array<GridColDef<Row>>>(
@@ -168,7 +169,7 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
         ],
       },
     ],
-    [handleEditButtonClick, handleDuplicateButtonClick, handleDeleteButtonClick],
+    [handleEditButtonClick, handleDuplicateButtonClick, handleDeleteButtonClick]
   );
 
   return (
@@ -177,7 +178,6 @@ export function RoleBindingList<T extends RoleBinding>(props: ListPropertiesWith
         rows={rows}
         columns={columns}
         initialState={initialState}
-        storageKey={storageKey}
         hideToolbar={hideToolbar}
         isLoading={isLoading}
         onRowClick={handleRowClick}

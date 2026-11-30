@@ -192,6 +192,14 @@ func (h *Proxy) Serve(c *echo.Context) error {
 		return err
 	}
 
+	// Forward the _csrf cookie as the X-Csrf-Token header expected by the datasources behind ACE.
+	for _, cookie := range req.Cookies() {
+		if cookie.Name == "_csrf" {
+			req.Header.Set("X-Csrf-Token", cookie.Value)
+			break
+		}
+	}
+
 	// redirect the request to the datasource
 	req.URL.Path = h.Path
 	h.logWithDefaultEntry().WithField("path", h.Path).Debug("request will be redirected to datasource")

@@ -11,27 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DatasourceResource, StatusError } from '@perses-dev/client';
-import { fetchJson } from '@perses-dev/client';
-import type { QueryClient, UseMutationResult, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
+import {
+  useMutation,
+  UseMutationResult,
+  useQuery,
+  useQueryClient,
+  UseQueryOptions,
+  UseQueryResult,
+} from '@tanstack/react-query';
+import { DatasourceResource, fetchJson, StatusError } from '@perses-dev/client';
+import buildURL from './url-builder';
 import { HTTPHeader, HTTPMethodDELETE, HTTPMethodGET, HTTPMethodPOST, HTTPMethodPUT } from './http';
 import { buildQueryKey } from './querykey-builder';
 import { useActiveUser } from './auth/auth-client';
 
 export const resource = 'datasources';
-
-/**
- * Invalidates the list of the datasources of the given project, and the list of the datasources of all the projects.
- * The key of the latter doesn't start with the key of the former, so it is not invalidated with it.
- */
-function invalidateDatasourceLists(queryClient: QueryClient, project: string): Promise<[void, void]> {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: buildQueryKey({ resource, parent: project }) }),
-    queryClient.invalidateQueries({ queryKey: buildQueryKey({ resource }), exact: true }),
-  ]);
-}
 
 type DatasourceListOptions = Omit<UseQueryOptions<DatasourceResource[], StatusError>, 'queryKey' | 'queryFn'> & {
   project?: string;
@@ -92,7 +86,7 @@ export function useDatasource(name: string, project: string): UseQueryResult<Dat
   const owner = useActiveUser();
 
   return useQuery<DatasourceResource, StatusError>({
-    queryKey: buildQueryKey({ resource, name, parent: project }),
+    queryKey: [...buildQueryKey({ resource, name, parent: project }), owner],
     queryFn: () => {
       return getDatasource(owner, name, project);
     },
@@ -107,7 +101,7 @@ export function useDatasourceList(options: DatasourceListOptions): UseQueryResul
   const owner = useActiveUser();
 
   return useQuery<DatasourceResource[], StatusError>({
-    queryKey: buildQueryKey({ resource, parent: options.project }),
+    queryKey: [...buildQueryKey({ resource, parent: options.project }), owner],
     queryFn: () => {
       return getDatasources(owner, options.project);
     },
@@ -124,7 +118,7 @@ export function useDatasourceList(options: DatasourceListOptions): UseQueryResul
  * @param project
  */
 export function useCreateDatasourceMutation(
-  project: string,
+  project: string
 ): UseMutationResult<DatasourceResource, StatusError, DatasourceResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });
@@ -136,7 +130,7 @@ export function useCreateDatasourceMutation(
       return createDatasource(owner, datasource);
     },
     onSuccess: () => {
-      return invalidateDatasourceLists(queryClient, project);
+      return queryClient.invalidateQueries({ queryKey: [...queryKey] });
     },
   });
 }
@@ -149,7 +143,7 @@ export function useCreateDatasourceMutation(
  * @param project
  */
 export function useUpdateDatasourceMutation(
-  project: string,
+  project: string
 ): UseMutationResult<DatasourceResource, StatusError, DatasourceResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });
@@ -163,7 +157,7 @@ export function useUpdateDatasourceMutation(
     onSuccess: (entity: DatasourceResource) => {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: [...queryKey, entity.metadata.name] }),
-        invalidateDatasourceLists(queryClient, project),
+        queryClient.invalidateQueries({ queryKey }),
       ]);
     },
   });
@@ -177,7 +171,7 @@ export function useUpdateDatasourceMutation(
  * @param project
  */
 export function useDeleteDatasourceMutation(
-  project: string,
+  project: string
 ): UseMutationResult<DatasourceResource, StatusError, DatasourceResource> {
   const queryClient = useQueryClient();
   const queryKey = buildQueryKey({ resource, parent: project });
@@ -191,7 +185,7 @@ export function useDeleteDatasourceMutation(
     },
     onSuccess: (entity: DatasourceResource) => {
       queryClient.removeQueries({ queryKey: [...queryKey, entity.metadata.name] });
-      return invalidateDatasourceLists(queryClient, project);
+      return queryClient.invalidateQueries({ queryKey });
     },
   });
 }

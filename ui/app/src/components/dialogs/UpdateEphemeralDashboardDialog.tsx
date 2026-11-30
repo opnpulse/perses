@@ -11,18 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import { Dispatch, DispatchWithoutAction, ReactElement } from 'react';
 import { Button, TextField } from '@mui/material';
-import type { EphemeralDashboardResource } from '@perses-dev/client';
 import { Dialog, getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import type { DurationString } from '@perses-dev/spec';
-import type { Dispatch, DispatchWithoutAction, ReactElement } from 'react';
-import type { SubmitHandler } from 'react-hook-form';
-import { Controller, FormProvider, useForm } from 'react-hook-form';
-
+import { Controller, FormProvider, SubmitHandler, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { EphemeralDashboardResource } from '@perses-dev/client';
+import { DurationString } from '@perses-dev/spec';
 import { useUpdateEphemeralDashboardMutation } from '../../model/ephemeral-dashboard-client';
-import type { UpdateEphemeralDashboardValidationType } from '../../validation';
-import { updateEphemeralDashboardDialogValidationSchema } from '../../validation';
+import {
+  updateEphemeralDashboardDialogValidationSchema,
+  UpdateEphemeralDashboardValidationType,
+} from '../../validation';
 
 interface UpdateEphemeralDashboardDialog {
   ephemeralDashboard: EphemeralDashboardResource;
@@ -52,20 +52,19 @@ export const UpdateEphemeralDashboardDialog = (props: UpdateEphemeralDashboardDi
   const updateEphemeralDashboardMutation = useUpdateEphemeralDashboardMutation();
 
   const processForm: SubmitHandler<UpdateEphemeralDashboardValidationType> = (data) => {
-    const updatedEphemeralDashboard = structuredClone(ephemeralDashboard);
-    if (updatedEphemeralDashboard.spec.display) {
-      updatedEphemeralDashboard.spec.display.name = data.dashboardName;
+    if (ephemeralDashboard.spec.display) {
+      ephemeralDashboard.spec.display.name = data.dashboardName;
     } else {
-      updatedEphemeralDashboard.spec.display = { name: data.dashboardName };
+      ephemeralDashboard.spec.display = { name: data.dashboardName };
     }
-    updatedEphemeralDashboard.spec.ttl = data.ttl as DurationString;
+    ephemeralDashboard.spec.ttl = data.ttl as DurationString;
 
-    updateEphemeralDashboardMutation.mutate(updatedEphemeralDashboard, {
+    updateEphemeralDashboardMutation.mutate(ephemeralDashboard, {
       onSuccess: (updatedEphemeralDashboard: EphemeralDashboardResource) => {
         successSnackbar(
           `Ephemeral Dashboard ${getResourceExtendedDisplayName(
-            updatedEphemeralDashboard,
-          )} has been successfully updated`,
+            updatedEphemeralDashboard
+          )} has been successfully updated`
         );
         onClose();
         if (onSuccess) {

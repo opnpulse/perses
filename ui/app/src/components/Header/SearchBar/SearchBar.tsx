@@ -11,79 +11,138 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Button, Chip, InputAdornment, Modal, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { SxProps, Theme } from '@mui/material';
-import IconButton from '@mui/material/IconButton';
-import { formatForDisplay, OPEN_SEARCH_EVENT } from '@perses-dev/dashboards';
-import Close from 'mdi-material-ui/Close';
-import EmoticonSadOutline from 'mdi-material-ui/EmoticonSadOutline';
+import { Alert, Box, Button, Chip, InputAdornment, Modal, Paper, TextField, Typography } from '@mui/material';
 import Magnify from 'mdi-material-ui/Magnify';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, MouseEvent, ReactElement } from 'react';
-
+import EmoticonSadOutline from 'mdi-material-ui/EmoticonSadOutline';
+import ViewDashboardIcon from 'mdi-material-ui/ViewDashboard';
+import Archive from 'mdi-material-ui/Archive';
+import DatabaseIcon from 'mdi-material-ui/Database';
+import { MouseEvent, ReactElement, useCallback, useEffect, useMemo, useState } from 'react';
+import IconButton from '@mui/material/IconButton';
+import Close from 'mdi-material-ui/Close';
+import { formatForDisplay } from '@openpulse/shared/dashboards/src/keyboard-shortcuts';
+import { OPEN_SEARCH_EVENT } from '@openpulse/shared/dashboards/src/keyboard-shortcuts/events';
+import { isProjectMetadata, Resource } from '@perses-dev/client';
 import { useIsMobileSize } from '../../../utils/browser-size';
-import { SearchBarFilters, useResourceTypeFilters } from './SearchBarFilters';
+import { useDashboardList, useImportantDashboardList } from '../../../model/dashboard-client';
+import { useProjectList } from '../../../model/project-client';
+import { AdminRoute, ProjectRoute } from '../../../model/route';
+import { useDatasourceList } from '../../../model/datasource-client';
+import { useGlobalDatasourceList } from '../../../model/global-datasource-client';
 import { SearchList } from './SearchList';
-import { useSearchResults } from './useSearchResults';
-
-const SEARCH_PLACE_HOLDER = 'Search dashboards, projects, datasources...';
-
-export const SEARCH_BAR_DATA_TEST_ID = {
-  searchButton: 'search-button',
-  searchTextfield: 'search-text-field',
-  noRecordContainer: 'no-record-container',
-};
-
-export const STATIC_SX = {
-  mainWrapper: { width: '100%', flexShrink: 1 },
-  mainButton: { display: 'flex', justifyContent: 'space-between' },
-  magnifyWrapper: { display: 'flex' },
-  magnify: { marginRight: 0.5 },
-  modal: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    overflowY: 'auto',
-    justifyContent: 'center',
-  },
-  textField: {
-    justifyContent: 'flex-start',
-    '& .MuiOutlinedInput-root': { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  },
-  noRecords: { padding: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 },
-  modalContent: {
-    width: 'fit-content',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'flex-start',
-    overflowY: 'auto',
-    height: 'auto',
-    '& .searchFilters, & .searchItemsWrapper, & .noRecordsFoundWrapper': {
-      borderStyle: 'solid',
-      borderWidth: '0 1px 1px',
-      borderColor: 'divider',
-    },
-    '&:has(.MuiOutlinedInput-root:hover) .searchFilters, &:has(.MuiOutlinedInput-root:hover) .searchItemsWrapper, &:has(.MuiOutlinedInput-root:hover) .noRecordsFoundWrapper':
-      {
-        borderColor: 'text.primary',
-      },
-    '&:has(.MuiOutlinedInput-root.Mui-focused) .searchFilters, &:has(.MuiOutlinedInput-root.Mui-focused) .searchItemsWrapper, &:has(.MuiOutlinedInput-root.Mui-focused) .searchFilters, &:has(.MuiOutlinedInput-root.Mui-focused) .noRecordsFoundWrapper':
-      {
-        borderColor: 'primary.main',
-        borderWidth: '0 2px 2px',
-      },
-  },
-  searchItemsWrapper: {
-    overflowY: 'auto',
-    maxHeight: '70vh',
-  },
-} satisfies Record<string, SxProps<Theme>>;
-
-const handleOpenMouseDown = (event: MouseEvent<HTMLButtonElement>): void => {
-  event.preventDefault();
-};
 
 function shortcutDisplay(): string {
   return formatForDisplay('Mod+K');
+}
+
+type ResourceType = 'dashboards' | 'projects' | 'globalDatasources' | 'datasources';
+
+interface ResourceListProps {
+  query: string;
+  onClick: () => void;
+  isResources?: (type: ResourceType, available: boolean) => void;
+}
+
+function SearchProjectList(props: ResourceListProps): ReactElement | null {
+  const projectsQueryResult = useProjectList({ refetchOnMount: false });
+  const { query, onClick, isResources } = props;
+  return (
+    <SearchList
+      list={projectsQueryResult.data ?? []}
+      query={query}
+      onClick={onClick}
+      icon={Archive}
+      isResource={(isAvailable) => isResources?.('projects', isAvailable)}
+    />
+  );
+}
+
+function SearchGlobalDatasource(props: ResourceListProps): ReactElement | null {
+  const globalDatasourceQueryResult = useGlobalDatasourceList({ refetchOnMount: false });
+  const { query, onClick, isResources } = props;
+  return (
+    <SearchList
+      list={globalDatasourceQueryResult.data ?? []}
+      query={query}
+      onClick={onClick}
+      icon={DatabaseIcon}
+      buildRouting={() => `${AdminRoute}/datasources`}
+      isResource={(isAvailable) => isResources?.('globalDatasources', isAvailable)}
+    />
+  );
+}
+
+function SearchDashboardList(props: ResourceListProps): ReactElement | null {
+  const {
+    data: dashboardList,
+    isLoading: dashboardListLoading,
+    error: dashboardListError,
+  } = useDashboardList({
+    metadataOnly: true,
+    refetchOnMount: false,
+  });
+  const {
+    data: importantDashboards,
+    isLoading: importantDashboardsLoading,
+    error: importantDashboardsError,
+  } = useImportantDashboardList();
+
+  const { query, isResources, onClick } = props;
+
+  const list: Array<Resource & { highlight: boolean }> = useMemo(() => {
+    if (query.length && dashboardList) {
+      return dashboardList.map((d) => {
+        const highlight = !!importantDashboards.some(
+          (importantDashboard) =>
+            importantDashboard.metadata.name === d.metadata.name &&
+            importantDashboard.metadata.project === d.metadata.project
+        );
+        return { ...d, highlight };
+      });
+    } else {
+      return importantDashboards.map((imp) => ({ ...imp, highlight: true }));
+    }
+  }, [importantDashboards, dashboardList, query]);
+
+  if (dashboardListError || importantDashboardsError)
+    return (
+      <Box sx={{ margin: 1 }}>
+        <Alert severity="error">
+          <p>Failed to load dashboards! Error:</p>
+          {importantDashboardsError?.message && <p>{importantDashboardsError.message}</p>}
+          {dashboardListError?.message && <p>{dashboardListError.message}</p>}
+        </Alert>
+      </Box>
+    );
+
+  return dashboardListLoading || importantDashboardsLoading ? null : (
+    <SearchList
+      list={list}
+      query={query}
+      onClick={onClick}
+      icon={ViewDashboardIcon}
+      chip={true}
+      isResource={(isAvailable) => isResources?.('dashboards', isAvailable)}
+    />
+  );
+}
+
+function SearchDatasourceList(props: ResourceListProps): ReactElement | null {
+  const datasourceQueryResult = useDatasourceList({ refetchOnMount: false });
+  const { isResources, onClick, query } = props;
+  return (
+    <SearchList
+      list={datasourceQueryResult.data ?? []}
+      query={query}
+      onClick={onClick}
+      icon={DatabaseIcon}
+      chip={true}
+      buildRouting={(resource) =>
+        `${ProjectRoute}/${isProjectMetadata(resource.metadata) ? resource.metadata.project : ''}/datasources`
+      }
+      isResource={(isAvailable) => isResources?.('datasources', isAvailable)}
+    />
+  );
 }
 
 function useHandleShortCut(handleOpen: () => void): void {
@@ -100,151 +159,106 @@ function useHandleShortCut(handleOpen: () => void): void {
 
 export function SearchBar(): ReactElement {
   const isMobileSize = useIsMobileSize();
-
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const { filters, activeTypes, toggleType } = useResourceTypeFilters();
-  const { sections, dashboardCounts, datasourceCounts } = useSearchResults(query, activeTypes, open);
-  const hasQuery = query.trim().length > 0;
-  const isAnySectionLoading = sections.some((section) => section.isLoading);
-  // An error is displayed in place of the results, so it should not lead to "No records found".
-  const hasAnyResult = sections.some(({ results, error }) => results.length > 0 || !!error);
+  const [hasResource, setHasResource] = useState<Record<ResourceType, boolean>>({
+    dashboards: false,
+    projects: false,
+    globalDatasources: false,
+    datasources: false,
+  });
 
-  const handleClose = useCallback((): void => setOpen(false), []);
+  function handleIsResourceAvailable(type: ResourceType, available: boolean): void {
+    setHasResource((prev) => (prev[type] === available ? prev : { ...prev, [type]: available }));
+  }
 
-  const handleTextFieldChange = useCallback((e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setQuery(e.target.value);
-  }, []);
-
-  const handleClearQuery = useCallback(() => setQuery(''), []);
-
+  const hasAnyResource = useMemo(() => Object.values(hasResource).some(Boolean), [hasResource]);
   const handleSearchInputRef = useCallback((inputElement: HTMLInputElement | null): void => {
     inputElement?.focus();
   }, []);
-
+  const handleOpenMouseDown = useCallback((event: MouseEvent<HTMLButtonElement>): void => {
+    event.preventDefault();
+  }, []);
   const handleOpen = useCallback((): void => setOpen(true), []);
+  const handleClose = useCallback((): void => setOpen(false), []);
   useHandleShortCut(handleOpen);
 
-  const mainButtonRef = useRef<HTMLButtonElement>(null);
-
-  const [wrapperBounds, setWrapperBounds] = useState({ left: 0, width: 0, top: 0 });
-
-  useEffect(() => {
-    const element = mainButtonRef.current;
-    if (!element) {
-      return;
-    }
-
-    const updateBounds = (): void => {
-      const rect = element.getBoundingClientRect();
-      setWrapperBounds({ left: rect.left, width: rect.width, top: rect.top });
-    };
-
-    updateBounds();
-
-    const observer = new ResizeObserver(updateBounds);
-    observer.observe(element);
-
-    window.addEventListener('resize', updateBounds);
-
-    return (): void => {
-      observer.disconnect();
-      window.removeEventListener('resize', updateBounds);
-    };
-  }, []);
-
   return (
-    <Paper sx={STATIC_SX.mainWrapper}>
+    <Paper variant="outlined" sx={{ width: '100%', flexShrink: 1, borderRadius: '10px' }}>
       <Button
-        data-testid={SEARCH_BAR_DATA_TEST_ID.searchButton}
-        ref={mainButtonRef}
         size="small"
         fullWidth
-        sx={STATIC_SX.mainButton}
+        sx={{ display: 'flex', justifyContent: 'space-between', color: 'text.secondary', borderRadius: '10px', py: 1 }}
         onMouseDown={handleOpenMouseDown}
         onClick={handleOpen}
       >
-        <Box sx={STATIC_SX.magnifyWrapper} flexDirection="row" alignItems="center">
-          <Magnify sx={STATIC_SX.magnify} fontSize="medium" />
-          <Typography>{SEARCH_PLACE_HOLDER}</Typography>
+        <Box sx={{ display: 'flex' }} flexDirection="row" alignItems="center">
+          <Magnify sx={{ marginRight: 0.5 }} fontSize="medium" />
+          <Typography>Search...</Typography>
         </Box>
-        {!isMobileSize && <Chip label={shortcutDisplay()} />}
+        {!isMobileSize && <Chip label={shortcutDisplay()} size="small" />}
       </Button>
       <Modal
         open={open}
         onClose={handleClose}
         aria-labelledby="modal-modal-title"
         aria-describedby="modal-modal-description"
+        style={{ display: 'flex', justifyContent: 'center' }}
         disableAutoFocus={true}
-        sx={STATIC_SX.modal}
+        sx={{ display: 'flex', alignItems: 'flex-start', overflowY: 'auto' }}
       >
         <Paper
           elevation={0}
-          // oxlint-disable-next-line react-perf/jsx-no-new-object-as-prop
           sx={{
-            ...STATIC_SX.modalContent,
-            minWidth: wrapperBounds.width,
+            maxHeight: '70vh',
+            width: isMobileSize ? '95%' : '55%',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'flex-start',
+            overflowY: 'auto',
+            height: 'auto',
           }}
+          variant="outlined"
         >
           <TextField
-            data-testid={SEARCH_BAR_DATA_TEST_ID.searchTextfield}
             size="medium"
-            /* oxlint-disable-next-line jsx-a11y/no-autofocus */
+            /* eslint-disable-next-line jsx-a11y/no-autofocus */
             autoFocus={true}
             inputRef={handleSearchInputRef}
             variant="outlined"
-            placeholder={SEARCH_PLACE_HOLDER}
+            placeholder="What are you looking for?"
             fullWidth
-            sx={STATIC_SX.textField}
+            sx={{ justifyContent: 'flex-start', marginBottom: 1 }}
             value={query}
-            onChange={handleTextFieldChange}
-            // oxlint-disable-next-line react-perf/jsx-no-new-object-as-prop
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Magnify sx={STATIC_SX.magnify} fontSize="medium" />
-                  </InputAdornment>
-                ),
-                endAdornment: (
-                  <InputAdornment position="end">
-                    {query && (
-                      <IconButton size="small" onClick={handleClearQuery}>
-                        <Close fontSize="small" />
-                      </IconButton>
-                    )}
-                    <Chip label="esc" size="small" onClick={handleClose} />
-                  </InputAdornment>
-                ),
-              },
+            onChange={(e) => setQuery(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Magnify sx={{ marginRight: 0.5 }} fontSize="medium" />
+                </InputAdornment>
+              ),
+              endAdornment: (
+                <InputAdornment position="end">
+                  {query && (
+                    <IconButton size="small" onClick={() => setQuery('')}>
+                      <Close fontSize="small" />
+                    </IconButton>
+                  )}
+                  <Chip label="esc" size="small" onClick={handleClose} />
+                </InputAdornment>
+              ),
             }}
           />
-          {hasQuery && !isAnySectionLoading && !hasAnyResult && (
-            <Box
-              data-testid={SEARCH_BAR_DATA_TEST_ID.noRecordContainer}
-              className="noRecordsFoundWrapper"
-              sx={STATIC_SX.noRecords}
-            >
+          {query.length > 0 && !hasAnyResource && (
+            <Box sx={{ margin: 1, display: 'flex', justifyContent: 'center', gap: 1 }}>
               <EmoticonSadOutline fontSize="medium" />
               <Typography>No records found for {query}</Typography>
             </Box>
           )}
-          <SearchBarFilters filters={filters} onToggle={toggleType} />
-          {hasQuery && (
-            <Stack className="searchItemsWrapper" direction="column" sx={STATIC_SX.searchItemsWrapper}>
-              {sections.map(({ type, results, error }) => (
-                <SearchList
-                  key={type}
-                  type={type}
-                  results={results}
-                  error={error}
-                  handleClose={handleClose}
-                  dashboardCounts={dashboardCounts}
-                  datasourceCounts={datasourceCounts}
-                />
-              ))}
-            </Stack>
-          )}
+          <SearchDashboardList query={query} onClick={handleClose} isResources={handleIsResourceAvailable} />
+          <SearchProjectList query={query} onClick={handleClose} isResources={handleIsResourceAvailable} />
+          <SearchGlobalDatasource query={query} onClick={handleClose} isResources={handleIsResourceAvailable} />
+          <SearchDatasourceList query={query} onClick={handleClose} isResources={handleIsResourceAvailable} />
         </Paper>
       </Modal>
     </Paper>

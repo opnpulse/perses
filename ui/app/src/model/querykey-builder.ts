@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { QueryKey } from '@tanstack/react-query';
+import { QueryKey } from '@tanstack/react-query';
 
 export interface QueryKeyParams {
   resource: string;
@@ -22,15 +22,17 @@ export interface QueryKeyParams {
 /**
  * The query key is designed to store a resource in the cache, to be reused or invalidated.
  * This function is used to build a query key for a resource, with the following format: [resource, parent?, name?].
- * Invalidating a query key invalidates every query whose key starts with it.
- * Ref: https://tanstack.com/query/v5/docs/framework/react/guides/query-invalidation#query-matching-with-invalidatequeries
+ * Doing this, if we modify a resource from a resource, we'll use this queryKey for the cache: [resource, parent, name],
+ * and it will invalidate cache for [resource, parent, name], [resource, parent] and [resource].
+ * Ref: https://tanstack.com/query/v4/docs/react/guides/query-keys
  *
  * e.g:
- *   When you do PUT /api/v1/projects/myProject/variables/myVar, invalidating the query key [variables, myProject]
- *   invalidates the caches with keys
- *   - [variables, myProject]
+ *   When you do PUT /api/v1/projects/myProject/variables/myVar, you build such a query key :
+ *   [variables, myProject, myVar]
+ *   and it will invalidate caches with keys
  *   - [variables, myProject, myVar]
- *   but not [variables], the list of the variables of all the projects, which must be invalidated separately.
+ *   - [variables, myProject]
+ *   - [variables]
  *
  * NB: We can do this because, in the backend, all resources that can be in a parent always have a parent
  *   => you cannot update a variable resource with PUT /api/v1/variables/myVar,

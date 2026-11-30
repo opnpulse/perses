@@ -42,16 +42,18 @@ export function AuthorizationProvider(props: { children: ReactNode }): ReactElem
   const { data: owner } = useUserApi();
   const username = owner?.metadata?.name || '';
   const { data } = useUserPermissions(username);
-  const contextValue: AuthorizationContext = useMemo(
-    () => ({
-      enabled,
-      username,
-      userPermissions: data ?? {},
-    }),
-    [data, enabled, username],
-  );
+  const userPermissions: Record<string, Permission[]> = useMemo(() => {
+    if (!data) {
+      return {};
+    }
+    return data;
+  }, [data]);
 
-  return <AuthorizationContext.Provider value={contextValue}>{props.children}</AuthorizationContext.Provider>;
+  return (
+    <AuthorizationContext.Provider value={{ enabled, username, userPermissions }}>
+      {props.children}
+    </AuthorizationContext.Provider>
+  );
 }
 
 export function useAuthorizationContext(): AuthorizationContext {
@@ -62,21 +64,18 @@ export function useAuthorizationContext(): AuthorizationContext {
   return ctx;
 }
 
-export function useDashboardCreateAllowedProjects(): { data: ProjectResource[]; isPending: boolean } {
+export function useDashboardCreateAllowedProjects(): ProjectResource[] {
   const { enabled, userPermissions } = useAuthorizationContext();
-  const { data, isPending } = useProjectList();
+  const { data } = useProjectList();
   if (!enabled) {
-    return { data: data ?? [], isPending };
+    return data ?? [];
   }
 
-  return {
-    data: (data ?? []).filter(
-      (project) =>
-        permissionListHasPermission(userPermissions[GlobalProject] ?? [], 'create', 'Dashboard') ||
-        permissionListHasPermission(userPermissions[project.metadata.name] ?? [], 'create', 'Dashboard'),
-    ),
-    isPending,
-  };
+  return (data ?? []).filter(
+    (project) =>
+      permissionListHasPermission(userPermissions[GlobalProject] ?? [], 'create', 'Dashboard') ||
+      permissionListHasPermission(userPermissions[project.metadata.name] ?? [], 'create', 'Dashboard')
+  );
 }
 
 /*
@@ -112,7 +111,7 @@ function permissionListHasPermission(permissions: Permission[], requestAction: A
   return permissions.some(
     (permission) =>
       permission.actions.some((action) => action === requestAction || action === '*') &&
-      permission.scopes.some((scope) => scope === requestScope || scope === '*'),
+      permission.scopes.some((scope) => scope === requestScope || scope === '*')
   );
 }
 

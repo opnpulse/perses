@@ -11,10 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Resource } from '@perses-dev/client';
+import { Dispatch, DispatchWithoutAction, ReactElement } from 'react';
 import { getResourceExtendedDisplayName } from '@perses-dev/components';
-import type { Dispatch, DispatchWithoutAction, ReactElement } from 'react';
-
+import { Resource } from '@perses-dev/client';
 import { DeleteDialog } from './DeleteDialog';
 
 interface DeleteResourceDialogProps<T extends Resource> {

@@ -11,22 +11,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { GridRowParams } from '@mui/x-data-grid';
 import { DataGrid, GridRow, GridColumnHeaders } from '@mui/x-data-grid';
-import type { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
+import { memo, ReactElement, useMemo } from 'react';
+import { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
 import { NoDataOverlay } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { memo, useCallback, useMemo } from 'react';
-
-import { useDefaultRowsPerPage } from '../../context/Config';
-import type { CommonRow, DataGridPropertiesWithCallback } from '../datagrid';
 import {
-  getDataGridInitialStateSortByDisplayName,
+  CommonRow,
+  DATA_GRID_INITIAL_STATE_SORT_BY_DISPLAY_NAME,
   GridToolbar,
+  DataGridPropertiesWithCallback,
   PAGE_SIZE_OPTIONS,
   DATA_GRID_STYLES,
   DATA_GRID_SLOT_PROPS,
-  usePersistedDataGridState,
 } from '../datagrid';
 
 // https://mui.com/x/react-data-grid/performance/
@@ -46,50 +42,40 @@ function NoDatasourceRowOverlay(): ReactElement {
   return <NoDataOverlay resource="datasources" />;
 }
 
-const SLOTS_WITHOUT_TOOLBAR = { noRowsOverlay: NoDatasourceRowOverlay };
-const SLOTS_WITH_TOOLBAR = {
-  toolbar: GridToolbar,
-  row: MemoizedRow,
-  columnHeaders: MemoizedColumnHeaders,
-  noRowsOverlay: NoDatasourceRowOverlay,
-};
-const getRowId = (row: Row): string => row.name;
-
 export function DatasourceDataGrid(props: DataGridPropertiesWithCallback<Row>): ReactElement {
-  const defaultRowsPerPage = useDefaultRowsPerPage();
-  const { columns, rows, initialState, storageKey, hideToolbar, isLoading, onRowClick } = props;
+  const { columns, rows, initialState, hideToolbar, isLoading, onRowClick } = props;
 
   // Merging default initial state with the props initial state (props initial state will overwrite properties)
   const mergedInitialState = useMemo(() => {
     return {
-      ...getDataGridInitialStateSortByDisplayName(defaultRowsPerPage),
-      ...initialState,
+      ...DATA_GRID_INITIAL_STATE_SORT_BY_DISPLAY_NAME,
+      ...(initialState || {}),
     } as GridInitialStateCommunity;
-  }, [defaultRowsPerPage, initialState]);
-  const persistedState = usePersistedDataGridState(storageKey, mergedInitialState);
-
-  const handleRowClick = useCallback(
-    (params: GridRowParams<Row>): void => {
-      onRowClick(params.row.name, params.row.project);
-    },
-    [onRowClick],
-  );
+  }, [initialState]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
       <DataGrid
         disableRowSelectionOnClick
-        onRowClick={handleRowClick}
+        onRowClick={(params) => {
+          onRowClick(params.row.name, params.row.project);
+        }}
         rows={rows}
         columns={columns}
-        getRowId={getRowId}
+        getRowId={(row) => row.name}
         loading={isLoading}
-        slots={hideToolbar ? SLOTS_WITHOUT_TOOLBAR : SLOTS_WITH_TOOLBAR}
+        slots={
+          hideToolbar
+            ? { noRowsOverlay: NoDatasourceRowOverlay }
+            : {
+                toolbar: GridToolbar,
+                row: MemoizedRow,
+                columnHeaders: MemoizedColumnHeaders,
+                noRowsOverlay: NoDatasourceRowOverlay,
+              }
+        }
         pageSizeOptions={PAGE_SIZE_OPTIONS}
-        initialState={persistedState.initialState}
-        onColumnVisibilityModelChange={persistedState.onColumnVisibilityModelChange}
-        onSortModelChange={persistedState.onSortModelChange}
-        onPaginationModelChange={persistedState.onPaginationModelChange}
+        initialState={mergedInitialState}
         slotProps={DATA_GRID_SLOT_PROPS}
         sx={DATA_GRID_STYLES}
       />

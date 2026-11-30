@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { Secret, SecretResource } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { Secret, SecretResource } from '@perses-dev/client';
 import { SecretList } from '../../../components/secrets/SecretList';
 import {
   useDeleteSecretMutation,
@@ -33,7 +31,7 @@ interface ProjectSecretsProps {
 export function ProjectSecrets(props: ProjectSecretsProps): ReactElement {
   const { projectName, id } = props;
 
-  const { data, isPending } = useSecretList(projectName);
+  const { data, isLoading } = useSecretList(projectName);
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createSecretMutation = useCreateSecretMutation(projectName);
@@ -55,7 +53,7 @@ export function ProjectSecrets(props: ProjectSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createSecretMutation],
+    [exceptionSnackbar, successSnackbar, createSecretMutation]
   );
 
   const handleSecretUpdate = useCallback(
@@ -73,7 +71,7 @@ export function ProjectSecrets(props: ProjectSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateSecretMutation],
+    [exceptionSnackbar, successSnackbar, updateSecretMutation]
   );
 
   const handleSecretDelete = useCallback(
@@ -91,18 +89,17 @@ export function ProjectSecrets(props: ProjectSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteSecretMutation],
+    [exceptionSnackbar, successSnackbar, deleteSecretMutation]
   );
 
   return (
     <Card id={id}>
       <SecretList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleSecretCreate}
         onUpdate={handleSecretUpdate}
         onDelete={handleSecretDelete}
-        storageKey="Secret"
         initialState={{
           columns: {
             columnVisibilityModel: {

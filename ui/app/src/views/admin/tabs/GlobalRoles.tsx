@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { GlobalRoleResource, Role } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { GlobalRoleResource, Role } from '@perses-dev/client';
 import { RoleList } from '../../../components/roles/RoleList';
 import {
   useCreateGlobalRoleMutation,
@@ -32,7 +30,7 @@ interface GlobalRolesProps {
 export function GlobalRoles(props: GlobalRolesProps): ReactElement {
   const { id } = props;
 
-  const { data, isPending } = useGlobalRoleList();
+  const { data, isLoading } = useGlobalRoleList();
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createRoleMutation = useCreateGlobalRoleMutation();
@@ -54,7 +52,7 @@ export function GlobalRoles(props: GlobalRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createRoleMutation],
+    [exceptionSnackbar, successSnackbar, createRoleMutation]
   );
 
   const handleGlobalRoleUpdate = useCallback(
@@ -72,7 +70,7 @@ export function GlobalRoles(props: GlobalRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateRoleMutation],
+    [exceptionSnackbar, successSnackbar, updateRoleMutation]
   );
 
   const handleGlobalRoleDelete = useCallback(
@@ -90,18 +88,17 @@ export function GlobalRoles(props: GlobalRolesProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteRoleMutation],
+    [exceptionSnackbar, successSnackbar, deleteRoleMutation]
   );
 
   return (
     <Card id={id}>
       <RoleList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleGlobalRoleCreate}
         onUpdate={handleGlobalRoleUpdate}
         onDelete={handleGlobalRoleDelete}
-        storageKey="GlobalRole"
         initialState={{
           columns: {
             columnVisibilityModel: {

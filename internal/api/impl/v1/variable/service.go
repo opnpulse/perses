@@ -98,7 +98,7 @@ func (s *service) update(entity *v1.Variable, parameters apiInterface.Parameters
 	return entity, nil
 }
 
-func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
+func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
 	return s.dao.Delete(parameters.ProjectID, parameters.Name)
 }
 

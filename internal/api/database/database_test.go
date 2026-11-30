@@ -147,15 +147,12 @@ func TestNewSQL(t *testing.T) {
 		config      *config.SQL
 		expectError bool
 	}{
-		{
-			// The connection is only established when the database is used.
-			name:   "valid config",
-			config: newSQLConfig(),
-		},
+		// No "valid config" case: in this fork New pings the database, so it needs a live server.
 		{
 			// The driver doesn't allow interpolating the params with an unsafe collation.
 			name: "invalid config rejected by the driver",
 			config: &config.SQL{
+				Driver:            "mysql",
 				Net:               "tcp",
 				Addr:              "localhost:3306",
 				DBName:            "perses",

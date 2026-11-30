@@ -12,43 +12,34 @@
 // limitations under the License.
 
 import { Alert, Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
-import type { DashboardResource } from '@perses-dev/client';
-import { useSnackbar } from '@perses-dev/components';
+import { ReactElement, useState } from 'react';
 import Import from 'mdi-material-ui/Import';
-import type { ReactElement } from 'react';
-import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
-import { useIsReadonly } from '../../context/Config';
-import { useCreateDashboardMutation } from '../../model/dashboard-client';
+import { useSnackbar } from '@perses-dev/components';
+import { DashboardResource } from '@perses-dev/client';
 import { useProjectList } from '../../model/project-client';
+import { useCreateDashboardMutation } from '../../model/dashboard-client';
+import { useIsReadonly } from '../../context/Config';
 
 interface PersesFlowProps {
   dashboard: DashboardResource;
-  // Project selected by default to import the dashboard into, if the user has access to it.
-  defaultProject?: string;
 }
 
-function PersesFlow({ dashboard, defaultProject }: PersesFlowProps): ReactElement {
+function PersesFlow({ dashboard }: PersesFlowProps): ReactElement {
   const navigate = useNavigate();
   const isReadonly = useIsReadonly();
   const { exceptionSnackbar } = useSnackbar();
-  const [projectName, setProjectName] = useState<string | null>(defaultProject ?? null);
+  const [projectName, setProjectName] = useState<string>('');
   const { data, error } = useProjectList();
-  const projectNames = useMemo(() => (data ?? []).map((project) => project.metadata.name), [data]);
-  // A project that isn't one of the user's projects, like an unknown default project, is ignored.
-  const selectedProject = projectName !== null && projectNames.includes(projectName) ? projectName : null;
   const dashboardMutation = useCreateDashboardMutation((data) => {
-    navigate(`/projects/${data.metadata.project}/dashboards/${data.metadata.name}`);
+    navigate(
+      `/projects/${data.metadata.project}/folders/${data.metadata.folderName ?? data.metadata.folder}/dashboards/${data.metadata.name}`
+    );
   });
 
   const importOnClick = (): void => {
-    if (selectedProject === null) {
-      return;
-    }
-    const dashboardToCreate = structuredClone(dashboard);
-    dashboardToCreate.metadata.project = selectedProject;
-    dashboardMutation.mutate(dashboardToCreate);
+    dashboard.metadata.project = projectName;
+    dashboardMutation.mutate(dashboard);
   };
 
   if (error) {
@@ -65,16 +56,15 @@ function PersesFlow({ dashboard, defaultProject }: PersesFlowProps): ReactElemen
           <Stack width="100%" gap={1}>
             <Autocomplete
               disablePortal
-              options={projectNames}
-              value={selectedProject}
-              onChange={(event, value) => {
+              options={data.map((project) => project.metadata.name)}
+              onInputChange={(event, value) => {
                 setProjectName(value);
               }}
               renderInput={(params) => <TextField {...params} required label="Project name" />}
             />
             <Button
               variant="contained"
-              disabled={dashboardMutation.isPending || selectedProject === null || isReadonly}
+              disabled={dashboardMutation.isPending || projectName.length === 0 || isReadonly}
               startIcon={<Import />}
               onClick={importOnClick}
             >

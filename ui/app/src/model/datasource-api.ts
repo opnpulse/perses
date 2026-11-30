@@ -11,10 +11,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { DatasourceApi, DatasourceSelector } from '@perses-dev/client';
-import { buildProxyUrl } from '@perses-dev/client';
-import { useCallback, useMemo } from 'react';
-
+import { useCallback } from 'react';
+import { DatasourceApi, DatasourceSelector } from '@perses-dev/client';
+import { PERSES_APP_CONFIG } from '../config';
 import { useDatasourceList } from './datasource-client';
 import { useGlobalDatasourceList } from './global-datasource-client';
 
@@ -46,7 +45,7 @@ export function useDatasourceApi(project?: string): DatasourceApi {
 
   const getDatasource = useCallback(
     async (project: string, selector: DatasourceSelector) => {
-      if (!datasources) {
+      if (isDatasourcesPending || !datasources) {
         return undefined;
       }
       return datasources.find((datasource) => {
@@ -62,12 +61,12 @@ export function useDatasourceApi(project?: string): DatasourceApi {
         return datasource.metadata.name.toLowerCase() === selector.name.toLowerCase();
       });
     },
-    [datasources],
+    [datasources, isDatasourcesPending]
   );
 
   const getGlobalDatasource = useCallback(
     async (selector: DatasourceSelector) => {
-      if (!globalDatasources) {
+      if (isGlobalDatasourcesPending || !globalDatasources) {
         return undefined;
       }
       return globalDatasources.find((datasource) => {
@@ -80,12 +79,12 @@ export function useDatasourceApi(project?: string): DatasourceApi {
         return datasource.metadata.name.toLowerCase() === selector.name.toLowerCase();
       });
     },
-    [globalDatasources],
+    [globalDatasources, isGlobalDatasourcesPending]
   );
 
   const listDatasources = useCallback(
     async (project: string, pluginKind?: string) => {
-      if (!datasources) {
+      if (isDatasourcesPending || !datasources) {
         return [];
       }
       return datasources.filter((datasource) => {
@@ -98,12 +97,12 @@ export function useDatasourceApi(project?: string): DatasourceApi {
         return true;
       });
     },
-    [datasources],
+    [datasources, isDatasourcesPending]
   );
 
   const listGlobalDatasources = useCallback(
     async (pluginKind?: string) => {
-      if (!globalDatasources) {
+      if (isGlobalDatasourcesPending || !globalDatasources) {
         return [];
       }
       return globalDatasources.filter((datasource) => {
@@ -113,17 +112,14 @@ export function useDatasourceApi(project?: string): DatasourceApi {
         return true;
       });
     },
-    [globalDatasources],
+    [globalDatasources, isGlobalDatasourcesPending]
   );
 
-  return useMemo(
-    () => ({
-      getDatasource,
-      getGlobalDatasource,
-      listDatasources,
-      listGlobalDatasources,
-      buildProxyUrl,
-    }),
-    [getDatasource, getGlobalDatasource, listDatasources, listGlobalDatasources],
-  );
+  return {
+    getDatasource,
+    getGlobalDatasource,
+    listDatasources,
+    listGlobalDatasources,
+    buildProxyUrl: buildProxyUrl,
+  };
 }

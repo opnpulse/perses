@@ -12,14 +12,17 @@
 // limitations under the License.
 
 import { Avatar, Box, Divider, Typography, useTheme } from '@mui/material';
-import type { ReactElement } from 'react';
-import { lazy, Suspense, useState } from 'react';
-
-import { useAuthorizationContext } from '../../context/Authorization';
+import { lazy, ReactElement, Suspense, useState } from 'react';
 import { useIsMobileSize } from '../../utils/browser-size';
-import { Preferences } from './Preferences';
-import { ProfileSections } from './profile-permissions-utils';
+import { useAuthorizationContext } from '../../context/Authorization';
 import { ProfileSettings } from './ProfileSettings';
+import { Preferences } from './Preferences';
+
+export enum ProfileSections {
+  AUTHENTICATION,
+  PERMISSIONS,
+  PREFERENCES,
+}
 
 const ProfilePermissions = lazy(() => import('./ProfilePermissions'));
 

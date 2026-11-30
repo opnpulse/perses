@@ -11,19 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { ThemeProvider, createTheme } from '@mui/material/styles';
-import '@testing-library/jest-dom/vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
-import { vi } from 'vitest';
-
+import '@testing-library/jest-dom';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import ProfileView from './ProfileView';
 
-vi.mock('@perses-dev/components', () => ({
-  EChart: (): ReactElement | null => null,
+jest.mock('@perses-dev/components', () => ({
+  EChart: (): JSX.Element | null => null,
 }));
 
-vi.mock('../../context/Authorization', () => ({
+jest.mock('../../context/Authorization', () => ({
   useAuthorizationContext: (): { username: string } => ({
     username: 'admin',
   }),
@@ -42,7 +39,7 @@ const permissionMockData: Record<string, Array<{ actions: string[]; scopes: stri
   ],
 };
 
-vi.mock('../../model/user-client', () => ({
+jest.mock('../../model/user-client', () => ({
   useUserPermissions: (): { data: Record<string, object[]> } => ({
     data: permissionMockData,
   }),
@@ -53,7 +50,7 @@ beforeEach(() => {
   render(
     <ThemeProvider theme={theme}>
       <ProfileView />
-    </ThemeProvider>,
+    </ThemeProvider>
   );
 });
 

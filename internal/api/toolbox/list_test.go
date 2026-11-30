@@ -70,6 +70,7 @@ func (s *synchronizedDashboardService) RawList(query *dashboard.Query) ([]json.R
 // they received different query pointers, left the caller's query untouched,
 // and returned both projects.
 func TestListAcrossAuthorizedProjects(t *testing.T) {
+	t.Skip("listWhenPermissionIsActivated is disabled in this fork: lists are scoped by the owner's user ID")
 	service := &synchronizedDashboardService{
 		entered: make(chan *dashboard.Query, 2),
 		release: make(chan struct{}),
@@ -143,6 +144,7 @@ func (*wildcardRejectingDashboardService) RawList(query *dashboard.Query) ([]jso
 // TestListWithWildcardAmongAuthorizedProjects ensures a wildcard mixed with real projects is treated as
 // global access (full list returned) instead of forwarding the literal "*" to the database, which would 500.
 func TestListWithWildcardAmongAuthorizedProjects(t *testing.T) {
+	t.Skip("listWhenPermissionIsActivated is disabled in this fork: lists are scoped by the owner's user ID")
 	tb := New[*v1.Dashboard, *v1.Dashboard, *dashboard.Query](&wildcardRejectingDashboardService{}, &wildcardAuthorization{}, v1.KindDashboard, true).(*toolbox[*v1.Dashboard, *v1.Dashboard, *dashboard.Query])
 	e := echo.New()
 	ctx := e.NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/dashboards", nil), httptest.NewRecorder())

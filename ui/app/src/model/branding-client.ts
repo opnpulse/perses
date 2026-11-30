@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { useQuery, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
-import { fetchJson, StatusError } from '@perses-dev/core';
+import { fetchJson, StatusError } from '@perses-dev/client';
 
 const resource = '/api/v1/branding';
 
@@ -28,6 +28,7 @@ export interface Branding {
   primaryColor?: string;
   runMode?: string;
   showAppTag?: boolean;
+  isOfflineInstaller?: boolean;
 }
 
 type BrandingOptions = Omit<UseQueryOptions<Branding, StatusError>, 'queryKey' | 'queryFn'>;
@@ -42,8 +43,28 @@ export function useBranding(options?: BrandingOptions): UseQueryResult<Branding,
   });
 }
 
+export function useBrandingFromCache(): Branding | undefined {
+  const { data } = useQuery<Branding, StatusError>({
+    queryKey: [resource],
+    queryFn: fetchBranding,
+    enabled: false,
+  });
+  return data;
+}
+
 export function fetchBranding(): Promise<Branding> {
-  // Construct URL without API prefix - branding API should be at the root
-  const url = window.location.origin + resource;
-  return fetchJson<Branding>(url);
+  return fetchJson<Branding>(platformURL(resource));
+}
+
+/**
+ * URL of a platform (b3) API. Those live at the root (no Perses API prefix). In local dev on a bb.test
+ * host the platform accounts server runs on :3003, mirroring getServerDomain("3003") in ui-modules.
+ * b3 only allows CORS from *.bb.test origins, so open Perses at http://bb.test:<port> (not localhost).
+ */
+export function platformURL(path: string): string {
+  const { protocol, hostname, origin } = window.location;
+  if (hostname === 'bb.test' || hostname.endsWith('.bb.test')) {
+    return `${protocol}//${hostname}:3003${path}`;
+  }
+  return origin + path;
 }

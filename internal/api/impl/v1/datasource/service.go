@@ -115,7 +115,7 @@ func (s *service) update(entity *v1.Datasource, parameters apiInterface.Paramete
 	return entity, nil
 }
 
-func (s *service) Delete(_ echo.Context, parameters apiInterface.Parameters) error {
+func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) error {
 	return s.dao.Delete(parameters.ProjectID, parameters.Name)
 }
 
@@ -127,6 +127,11 @@ func (s *service) GetByNameAndUser(parameters apiInterface.Parameters) (*v1.Data
 }
 
 func (s *service) List(q *datasource.Query) ([]*v1.Datasource, error) {
+	// Datasources are always scoped to a project. Without a resolved project the query would not be
+	// filtered by owner/project and would return the datasources of every user, so return nothing.
+	if q.ProjectID == 0 {
+		return []*v1.Datasource{}, nil
+	}
 	dtsList, err := s.dao.List(q)
 	if err != nil {
 		return nil, err

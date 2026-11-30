@@ -57,7 +57,7 @@ func (e *endpoint) proxyUnsavedDashboardDatasource(ctx *echo.Context) error {
 	}
 
 	ownerName := ctx.Param(utils.ParamOwner)
-	return e.proxyDashboardDatasource(ctx, projectName, dtsName, body.Spec, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyDashboardDatasource(ctx, projectName, dtsName, "", body.Spec, func(name string) (*v1.SecretSpec, error) {
 		if err := e.checkPermission(ctx, projectName, role.SecretScope, role.ReadAction); err != nil {
 			return nil, err
 		}
@@ -80,7 +80,7 @@ func (e *endpoint) proxySavedDashboardDatasource(ctx *echo.Context) error {
 	}
 
 	ownerName := ctx.Param(utils.ParamOwner)
-	return e.proxyDashboardDatasource(ctx, projectName, dtsName, dts, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyDashboardDatasource(ctx, projectName, dtsName, dashboardTransportKey(projectName, dashboardName, dtsName), dts, func(name string) (*v1.SecretSpec, error) {
 		return e.getProjectSecret(ownerName, projectName, dtsName, name)
 	})
 }

@@ -56,7 +56,7 @@ func (e *endpoint) proxyUnsavedProjectDatasource(ctx *echo.Context) error {
 	}
 
 	ownerName := ctx.Param(utils.ParamOwner)
-	return e.proxyProjectDatasource(ctx, projectName, dtsName, body.Spec, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyProjectDatasource(ctx, projectName, dtsName, "", body.Spec, func(name string) (*v1.SecretSpec, error) {
 		if err := e.checkPermission(ctx, projectName, role.SecretScope, role.ReadAction); err != nil {
 			return nil, err
 		}
@@ -77,7 +77,7 @@ func (e *endpoint) proxySavedProjectDatasource(ctx *echo.Context) error {
 		return err
 	}
 
-	return e.proxyProjectDatasource(ctx, projectName, dtsName, dts, func(name string) (*v1.SecretSpec, error) {
+	return e.proxyProjectDatasource(ctx, projectName, dtsName, projectTransportKey(projectName, dtsName), dts, func(name string) (*v1.SecretSpec, error) {
 		return e.getProjectSecret(ownerName, projectName, dtsName, name)
 	})
 }
@@ -109,7 +109,6 @@ func (e *endpoint) getProjectDatasource(ownerName, projectName string, name stri
 func (e *endpoint) getProjectSecret(ownerName, projectName string, dtsName string, name string) (*v1.SecretSpec, error) {
 	// Fix me: use ProjectID
 	project, err := e.project.GetByNameAndUser(projectName, ownerName)
-	fmt.Printf("getProjectDatasource project: %+v\n", project)
 	if err != nil {
 		return nil, err
 	}

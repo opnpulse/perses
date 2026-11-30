@@ -11,10 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { resolve } from 'node:path';
-
+import path from 'path';
 import type { PlaywrightTestConfig } from '@playwright/test';
-
 import baseConfig from './base.playwright.config';
 
 /**
@@ -41,7 +39,7 @@ const config: PlaywrightTestConfig = {
     {
       command: './scripts/api_backend_dev.sh --e2e --ci',
       port: 8080,
-      cwd: resolve(import.meta.dirname, '../../../..'),
+      cwd: path.resolve(__dirname, '../../../..'),
       reuseExistingServer: true,
       timeout: 5 * 60 * 1000,
     },

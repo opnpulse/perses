@@ -12,18 +12,16 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { DatasourceResource } from '@perses-dev/client';
 import { getResourceDisplayName, useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
-import { DatasourceList } from '../../../components/datasource/DatasourceList';
+import { ReactElement, useCallback } from 'react';
+import { DatasourceResource } from '@perses-dev/client';
 import {
   useCreateDatasourceMutation,
   useDatasourceList,
   useDeleteDatasourceMutation,
   useUpdateDatasourceMutation,
 } from '../../../model/datasource-client';
+import { DatasourceList } from '../../../components/datasource/DatasourceList';
 
 interface ProjectDatasourcesProps {
   projectName: string;
@@ -33,7 +31,7 @@ interface ProjectDatasourcesProps {
 
 export function ProjectDatasources(props: ProjectDatasourcesProps): ReactElement {
   const { projectName, hideToolbar, id } = props;
-  const { data, isPending } = useDatasourceList({ project: projectName });
+  const { data, isLoading } = useDatasourceList({ project: projectName });
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
 
@@ -57,7 +55,7 @@ export function ProjectDatasources(props: ProjectDatasourcesProps): ReactElement
         });
       });
     },
-    [exceptionSnackbar, successSnackbar, createDatasourceMutation],
+    [exceptionSnackbar, successSnackbar, createDatasourceMutation]
   );
 
   const handleDatasourceUpdate = useCallback(
@@ -76,7 +74,7 @@ export function ProjectDatasources(props: ProjectDatasourcesProps): ReactElement
         });
       });
     },
-    [exceptionSnackbar, successSnackbar, updateDatasourceMutation],
+    [exceptionSnackbar, successSnackbar, updateDatasourceMutation]
   );
 
   const handleDatasourceDelete = useCallback(
@@ -95,7 +93,7 @@ export function ProjectDatasources(props: ProjectDatasourcesProps): ReactElement
         });
       });
     },
-    [exceptionSnackbar, successSnackbar, deleteDatasourceMutation],
+    [exceptionSnackbar, successSnackbar, deleteDatasourceMutation]
   );
 
   return (
@@ -106,8 +104,7 @@ export function ProjectDatasources(props: ProjectDatasourcesProps): ReactElement
         onCreate={handleDatasourceCreate}
         onUpdate={handleDatasourceUpdate}
         onDelete={handleDatasourceDelete}
-        isLoading={isPending}
-        storageKey="Datasource"
+        isLoading={isLoading}
         initialState={{
           columns: {
             columnVisibilityModel: {

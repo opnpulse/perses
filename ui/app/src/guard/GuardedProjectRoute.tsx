@@ -11,6 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { Await, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { ReactElement, Suspense, useEffect, useState } from 'react';
 import { LinearProgress } from '@mui/material';
 import { useSnackbar } from '@perses-dev/components';
 import { ProjectResource } from '@perses-dev/client';
@@ -35,7 +37,7 @@ function GuardedProjectRoute(): ReactElement {
         throw err;
       })
     );
-  }, [exceptionSnackbar, navigate, projectName]);
+  }, [exceptionSnackbar, navigate, owner, projectName]);
 
   return (
     <Suspense fallback={<LinearProgress />}>

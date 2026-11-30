@@ -12,15 +12,14 @@
 // limitations under the License.
 
 import { Box, CircularProgress, Stack } from '@mui/material';
-import type { DashboardResource } from '@perses-dev/client';
-import { ErrorAlert, ErrorBoundary, getResourceDisplayName } from '@perses-dev/components';
-import type { ExternalVariableDefinition, OnSaveDashboard } from '@perses-dev/dashboards';
-import { ViewDashboard } from '@perses-dev/dashboards';
+import { ErrorAlert, ErrorBoundary, getResourceDisplayName, useLocalStorage } from '@perses-dev/components';
+import { DashboardSpec } from '@perses-dev/spec';
+import { ExternalVariableDefinition } from '@openpulse/shared/dashboards/src/model/VariableDefinition';
+import { OnSaveDashboard } from '@openpulse/shared/dashboards/src/context/DashboardProvider/common';
+import { ViewDashboard } from '@openpulse/shared/dashboards/src/views/ViewDashboard/ViewDashboard';
 import { PluginRegistry, UsageMetricsProvider, ValidationProvider } from '@perses-dev/plugin-system';
-import type { DashboardSpec } from '@perses-dev/spec';
-import type { ReactElement } from 'react';
-import { useMemo } from 'react';
-
+import { ReactElement, useMemo } from 'react';
+import { DashboardResource } from '@perses-dev/client';
 import ProjectBreadcrumbs from '../../../components/breadcrumbs/ProjectBreadcrumbs';
 import { useDatasourceApi } from '../../../model/datasource-api';
 import { useProject } from '../../../model/project-client';
@@ -30,15 +29,10 @@ import {
   useIsKeyboardShortcutsEnabled,
   useIsLocalDatasourceEnabled,
   useIsLocalVariableEnabled,
-  useIsLockModeAvailable,
 } from '../../../context/Config';
-import { useUserPreferences } from '../../../context/UserPreferences';
-import { useDatasourceApi } from '../../../model/datasource-api';
-import { useGlobalVariableList } from '../../../model/global-variable-client';
-import { useProject } from '../../../model/project-client';
 import { useRemotePluginLoader } from '../../../model/remote-plugin-loader';
-import { useVariableList } from '../../../model/variable-client';
-import { buildGlobalVariableDefinition, buildProjectVariableDefinition } from '../../../utils/variables';
+import { PERSES_APP_CONFIG } from '../../../config';
+import { UserPreferences } from '../../../model/userPreferences';
 
 export interface GenericDashboardViewProps {
   dashboardResource: DashboardResource;
@@ -54,7 +48,6 @@ export interface GenericDashboardViewProps {
  * The View for displaying a Dashboard.
  */
 export function HelperDashboardView(props: GenericDashboardViewProps): ReactElement {
-  const { userPreferences } = useUserPreferences();
   const {
     dashboardResource,
     onSave,
@@ -65,6 +58,7 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
     isLeavingConfirmDialogEnabled = true,
   } = props;
   const breadcrumbVariant = isEditing || isCreating ? 'workspace' : 'default';
+  const [userPreferences] = useLocalStorage<UserPreferences>('PERSES_USER_PREFERENCES', { timezone: 'local' });
   const isLocalDatasourceEnabled = useIsLocalDatasourceEnabled();
   const isLocalVariableEnabled = useIsLocalVariableEnabled();
   const isKeyboardShortcutsEnabled = useIsKeyboardShortcutsEnabled();
@@ -135,8 +129,6 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
                   isVariableEnabled={isLocalVariableEnabled}
                   isDatasourceEnabled={isLocalDatasourceEnabled}
                   disableShortcuts={!isKeyboardShortcutsEnabled}
-                  isLockModeAvailable={isLockModeAvailable}
-                  isUpdateButtonAvailable={isLockModeAvailable}
                   isEditing={isEditing}
                   isCreating={isCreating}
                   isLeavingConfirmDialogEnabled={isLeavingConfirmDialogEnabled}

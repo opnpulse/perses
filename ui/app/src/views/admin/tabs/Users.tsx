@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { UserResource } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { UserResource } from '@perses-dev/client';
 import { UserList } from '../../../components/users/UserList';
 import {
   useCreateUserMutation,
@@ -32,7 +30,7 @@ interface UsersProps {
 export function Users(props: UsersProps): ReactElement {
   const { id } = props;
 
-  const { data, isPending } = useUserList();
+  const { data, isLoading } = useUserList();
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createUserMutation = useCreateUserMutation();
@@ -54,7 +52,7 @@ export function Users(props: UsersProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createUserMutation],
+    [exceptionSnackbar, successSnackbar, createUserMutation]
   );
 
   const handleUserUpdate = useCallback(
@@ -72,7 +70,7 @@ export function Users(props: UsersProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateUserMutation],
+    [exceptionSnackbar, successSnackbar, updateUserMutation]
   );
 
   const handleUserDelete = useCallback(
@@ -90,18 +88,17 @@ export function Users(props: UsersProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteUserMutation],
+    [exceptionSnackbar, successSnackbar, deleteUserMutation]
   );
 
   return (
     <Card id={id}>
       <UserList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleUserCreate}
         onUpdate={handleUserUpdate}
         onDelete={handleUserDelete}
-        storageKey="User"
         initialState={{
           columns: {
             columnVisibilityModel: {

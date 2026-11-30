@@ -14,22 +14,21 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-
-import { defineConfig } from '@rspack/cli';
 import rspack from '@rspack/core';
 import { ReactRefreshRspackPlugin } from '@rspack/plugin-react-refresh';
 import TerserPlugin from 'terser-webpack-plugin';
+import { defineConfig } from '@rspack/cli';
 
 const isDev = process.env.NODE_ENV === 'development';
 const isSharedDev = isDev && process.env.SHARED_DEV === 'true';
 
-// loader-theme.js is loaded by index.html as is, before the app (see the file for the details). Its name embeds a hash
-// of its content, so the browsers cache it like the bundles of the app instead of revalidating it on each page load.
-const loaderThemeHash = createHash('sha256')
-  .update(readFileSync(resolve(import.meta.dirname, 'loader-theme.js')))
+// loader.js is loaded by index.html as is, outside of the app bundle (see the file for the details). Its name embeds a
+// hash of its content, so the browsers cache it like the bundles of the app instead of revalidating it on each page load.
+const loaderHash = createHash('sha256')
+  .update(readFileSync(resolve(import.meta.dirname, 'loader.js')))
   .digest('hex')
   .slice(0, 16);
-const loaderThemeFile = `loader-theme.${loaderThemeHash}.js`;
+const loaderFile = `loader.${loaderHash}.js`;
 
 // The default Content-Security-Policy of the Perses server (DefaultContentSecurityPolicy in
 // pkg/model/api/config/security.go). The dev server sends it too, so the violations show up during the development.
@@ -39,8 +38,16 @@ const defaultContentSecurityPolicy = "script-src 'self' 'unsafe-eval'; object-sr
 const sharedPackagesPath = process.env.SHARED_PACKAGES_PATH ?? resolve(import.meta.dirname, '../../../shared');
 const nodeModulesPath = resolve(import.meta.dirname, '../node_modules');
 const sharedNodeModulesPath = resolve(sharedPackagesPath, 'node_modules');
+const openpulseSharedPath = resolve(nodeModulesPath, '@openpulse/shared');
 
-const localAliases = {
+// The app imports the dashboards package from @openpulse/shared sources, while remote plugins receive
+// '@perses-dev/dashboards' through module federation (see PluginRuntime in plugin-system). Point that name at the
+// same sources so the app and the plugins share one module instance (and therefore the same React contexts).
+const openpulseAliases = {
+  '@perses-dev/dashboards': resolve(openpulseSharedPath, 'dashboards/src'),
+};
+
+const localAliases = {  
   '@perses-dev/internal-utils': resolve(nodeModulesPath, '@perses-dev/internal-utils/dist'),
 };
 
@@ -49,7 +56,7 @@ const sharedAliases = {
   '@perses-dev/components': resolve(sharedPackagesPath, 'components/src'),
   '@perses-dev/dashboards': resolve(sharedPackagesPath, 'dashboards/src'),
   '@perses-dev/plugin-system': resolve(sharedPackagesPath, 'plugin-system/src'),
-  '@perses-dev/client': resolve(sharedPackagesPath, 'client/src'),
+  '@openpulse/shared': sharedPackagesPath,
 
   // packages only in shared node_modules
   zustand: resolve(sharedNodeModulesPath, 'zustand'),
@@ -90,25 +97,13 @@ export default defineConfig({
   entry: './src/bundle.ts',
   resolve: {
     extensions: ['...', '.ts', '.tsx', '.jsx'],
-    alias: isSharedDev ? { ...sharedAliases, ...localAliases, ...singletonAliases } : {},
+    alias: isSharedDev ? { ...sharedAliases, ...localAliases, ...singletonAliases } : openpulseAliases,
   },
   optimization: {
     minimizer: [new TerserPlugin(), new rspack.LightningCssMinimizerRspackPlugin()],
   },
   module: {
     rules: [
-      // Dependencies shipping ESM (`"type": "module"`) have their requests treated as fully
-      // specified and their `require()` calls left untouched. Shared packages use extensionless
-      // deep imports and the plugin runtime uses `require()` to register dependencies with module
-      // federation. Treat JavaScript dependencies as auto modules so Rspack resolves both forms
-      // instead of emitting browser-side `require()` calls.
-      {
-        test: /\.m?js$/,
-        type: 'javascript/auto',
-        resolve: {
-          fullySpecified: false,
-        },
-      },
       {
         test: /\.css$/,
         type: 'css',
@@ -124,7 +119,7 @@ export default defineConfig({
       {
         test: /\.(jsx?|tsx?)$/,
         type: 'javascript/auto',
-        exclude: [/node_modules/],
+        exclude: [/node_modules[\\/](?!@openpulse[\\/]shared[\\/])/],
         use: [
           {
             loader: 'builtin:swc-loader',
@@ -135,9 +130,6 @@ export default defineConfig({
                   tsx: true,
                 },
                 transform: {
-                  reactCompiler: {
-                    target: '19',
-                  },
                   react: {
                     runtime: 'automatic',
                     development: isDev,
@@ -186,7 +178,7 @@ export default defineConfig({
     new rspack.HtmlRspackPlugin({
       template: './index.html',
       publicPath: isDev ? '/' : 'PREFIX_PATH_PLACEHOLDER/',
-      templateParameters: { loaderThemeFile },
+      templateParameters: { loaderFile },
     }),
     new rspack.CopyRspackPlugin({
       patterns: [
@@ -195,10 +187,10 @@ export default defineConfig({
           to: 'locales',
           noErrorOnMissing: true,
         },
-        // Loaded by index.html, see loaderThemeFile.
+        // Loaded by index.html, see loaderFile.
         {
-          from: 'loader-theme.js',
-          to: loaderThemeFile,
+          from: 'loader.js',
+          to: loaderFile,
         },
       ],
     }),

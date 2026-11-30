@@ -11,81 +11,51 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { AppBar, Box, Button, Divider, Toolbar } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import { alpha, AppBar, Box, Button, Toolbar } from '@mui/material';
+import { useCookies } from 'react-cookie';
+import { acTokens } from '../../utils/ac-tokens';
 import { useIsLaptopSize, useIsMobileSize } from '../../utils/browser-size';
-import { AdminRoute, ConfigRoute } from '../../model/route';
-import { useIsAuthEnabled, useIsExplorerEnabled } from '../../context/Config';
-import { GlobalProject, useHasPartialPermission } from '../../context/Authorization';
+import { useIsAuthEnabled } from '../../context/Config';
 import ObserveLabel from '../logo/ObserveLabel';
 import { BannerInfo } from '../BannerInfo';
-import { ToolMenu } from './ToolMenu';
-import { AccountMenu } from './AccountMenu';
-import { ThemeSwitch } from './ThemeSwitch';
-import { SearchBar } from './SearchBar/SearchBar';
 import BrandLogo from '../logo/BrandLogo';
-import { AppDrawer } from './AppDrawer';
-import { useCookies } from 'react-cookie';
+import { useShowBilling } from '../../model/auth/auth-client';
 import { activeOrganization } from '../../constants/auth-token';
-
-import { GlobalProject, useHasPartialPermission } from '../../context/Authorization';
-import { useIsAuthEnabled, useIsExplorerEnabled, useLogo } from '../../context/Config';
-import { AdminRoute, ConfigRoute } from '../../model/route';
-import { useIsLaptopSize, useIsMobileSize } from '../../utils/browser-size';
-import { BannerInfo } from '../BannerInfo';
-import PersesLogoCropped from '../logo/PersesLogoCropped';
-import WhitePersesLogo from '../logo/WhitePersesLogo';
 import { AccountMenu } from './AccountMenu';
-import { SearchBar } from './SearchBar/SearchBar';
 import { ThemeSwitch } from './ThemeSwitch';
-import { ToolMenu } from './ToolMenu';
+import { SearchBar } from './SearchBar/SearchBar';
+import { AppDrawer } from './AppDrawer';
 
-function NavbarLogo({ isLaptopSize }: { isLaptopSize: boolean }): ReactElement {
-  const logo = useLogo();
-  // Keep the URL that failed to load, so the Perses logo is used as a fallback until the configured URL changes.
-  const [failedURL, setFailedURL] = useState<string>();
-  if (logo?.navbar_url && logo.navbar_url !== failedURL) {
-    const navbarURL = logo.navbar_url;
-    return (
-      <Box
-        component="img"
-        src={navbarURL}
-        alt="Home"
-        onError={() => setFailedURL(navbarURL)}
-        sx={{ width: isLaptopSize ? 130 : 64, height: 32, objectFit: 'contain', objectPosition: 'left' }}
-      />
-    );
-  }
-  if (isLaptopSize) {
-    return <WhitePersesLogo />;
-  }
-  return <PersesLogoCropped color="white" width={32} height={32} />;
-}
-
-export default function Header(): ReactElement {
+export default function Header(): JSX.Element {
   const isLaptopSize = useIsLaptopSize();
   const isMobileSize = useIsMobileSize();
   const isAuthEnabled = useIsAuthEnabled();
-  const IsExplorerEnabled = useIsExplorerEnabled();
   const [cookies] = useCookies([activeOrganization]);
-
-  const hasPartialPermission = useHasPartialPermission(['read'], GlobalProject, [
-    'GlobalDatasource',
-    'GlobalRole',
-    'GlobalRoleBinding',
-    'GlobalSecret',
-    'GlobalVariable',
-    'User',
-  ]);
+  const showBilling = useShowBilling();
 
   return (
-    <AppBar position="relative">
+    <AppBar
+      position="relative"
+      color="inherit"
+      elevation={0}
+      sx={{
+        // The design system's AcNavbar, as in kubedb-ui: a translucent white surface over a blur,
+        // a light hairline border, brand color only on accents.
+        backgroundColor: (theme) => alpha(acTokens(theme).surface, 0.9),
+        backgroundImage: 'none',
+        backdropFilter: 'blur(4px)',
+        color: 'text.primary',
+        borderBottom: '1px solid',
+        borderColor: (theme) => alpha(acTokens(theme).border, 0.8),
+      }}
+    >
       <Toolbar
         sx={{
-          backgroundColor: (theme) => theme.palette.designSystem.blue[700],
           '&': {
-            minHeight: '50px',
+            minHeight: '72px',
             paddingLeft: 0,
-            paddingRight: 0.75,
+            paddingRight: { xs: 2, sm: 3 },
           },
         }}
       >
@@ -123,7 +93,7 @@ export default function Header(): ReactElement {
             gap: 1,
           }}
         >
-          {isAuthEnabled && <AppDrawer activeOrganization={cookies[activeOrganization]} />}
+          {isAuthEnabled && <AppDrawer activeOrganization={cookies[activeOrganization]} showBilling={showBilling} />}
           {isAuthEnabled ? <AccountMenu /> : <ThemeSwitch isAuthEnabled={false} />}
         </Box>
       </Toolbar>

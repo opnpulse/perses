@@ -12,11 +12,9 @@
 // limitations under the License.
 
 import { Card } from '@mui/material';
-import type { GlobalSecretResource, Secret } from '@perses-dev/client';
+import { ReactElement, useCallback } from 'react';
 import { useSnackbar } from '@perses-dev/components';
-import type { ReactElement } from 'react';
-import { useCallback } from 'react';
-
+import { GlobalSecretResource, Secret } from '@perses-dev/client';
 import { SecretList } from '../../../components/secrets/SecretList';
 import {
   useCreateGlobalSecretMutation,
@@ -32,7 +30,7 @@ interface GlobalSecretsProps {
 export function GlobalSecrets(props: GlobalSecretsProps): ReactElement {
   const { id } = props;
 
-  const { data, isPending } = useGlobalSecretList();
+  const { data, isLoading } = useGlobalSecretList();
 
   const { successSnackbar, exceptionSnackbar } = useSnackbar();
   const createSecretMutation = useCreateGlobalSecretMutation();
@@ -54,7 +52,7 @@ export function GlobalSecrets(props: GlobalSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, createSecretMutation],
+    [exceptionSnackbar, successSnackbar, createSecretMutation]
   );
 
   const handleSecretUpdate = useCallback(
@@ -72,7 +70,7 @@ export function GlobalSecrets(props: GlobalSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, updateSecretMutation],
+    [exceptionSnackbar, successSnackbar, updateSecretMutation]
   );
 
   const handleSecretDelete = useCallback(
@@ -90,18 +88,17 @@ export function GlobalSecrets(props: GlobalSecretsProps): ReactElement {
           },
         });
       }),
-    [exceptionSnackbar, successSnackbar, deleteSecretMutation],
+    [exceptionSnackbar, successSnackbar, deleteSecretMutation]
   );
 
   return (
     <Card id={id}>
       <SecretList
         data={data ?? []}
-        isLoading={isPending}
+        isLoading={isLoading}
         onCreate={handleSecretCreate}
         onUpdate={handleSecretUpdate}
         onDelete={handleSecretDelete}
-        storageKey="GlobalSecret"
         initialState={{
           columns: {
             columnVisibilityModel: {

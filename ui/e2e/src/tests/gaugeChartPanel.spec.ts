@@ -11,23 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { mockTimeSeriesResponseWithStableValue } from '@perses-dev/internal-utils';
 import { expect } from '@playwright/test';
-
+import { mockTimeSeriesResponseWithStableValue } from '@perses-dev/internal-utils';
 import { test } from '../fixtures/dashboardTest';
-import type { MockQueryRangeConfig } from '../pages';
+import { DashboardPage } from '../pages';
 import { waitForStableCanvas } from '../utils';
-
-const MOCK_NOW = 1674778958245;
 
 test.use({
   dashboardName: 'GaugeChartPanel',
-  mockNow: MOCK_NOW,
-  mockQueryRangeRequests: getGaugeChartQueryRangeMocks(MOCK_NOW),
+  mockNow: 1674778958245,
 });
 
 test.describe('Dashboard: Gauge Chart Panel', () => {
-  test(`displays as expected`, async ({ dashboardPage }) => {
+  test(`displays as expected`, async ({ dashboardPage, mockNow }) => {
+    await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
+
     await dashboardPage.forEachTheme(async () => {
       const panel = dashboardPage.getPanelByName('Single Gauge');
       await panel.isLoaded();
@@ -37,7 +35,9 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
   });
 
   test.describe('Thresholds', () => {
-    test('should be able to add absolute threshold', async ({ dashboardPage }) => {
+    test('should be able to add absolute threshold', async ({ dashboardPage, mockNow }) => {
+      await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
+
       await dashboardPage.startEditing();
       await dashboardPage.editPanel('Single Gauge', async (panelEditor) => {
         await panelEditor.selectTab('Settings');
@@ -51,7 +51,8 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
       await waitForStableCanvas(panel.canvas);
     });
 
-    test('should be able to add percent threshold', async ({ dashboardPage }) => {
+    test('should be able to add percent threshold', async ({ dashboardPage, mockNow }) => {
+      await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
       await dashboardPage.startEditing();
       await dashboardPage.editPanel('Single Gauge', async (panelEditor) => {
         await panelEditor.selectTab('Settings');
@@ -65,7 +66,9 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
       await waitForStableCanvas(panel.canvas);
     });
 
-    test('should be able to delete threshold', async ({ dashboardPage }) => {
+    test('should be able to delete threshold', async ({ dashboardPage, mockNow }) => {
+      await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
+
       await dashboardPage.startEditing();
       await dashboardPage.editPanel('Single Gauge', async (panelEditor) => {
         await panelEditor.selectTab('Settings');
@@ -77,7 +80,8 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
       });
     });
 
-    test('should be able to change threshold color to purple', async ({ page, dashboardPage }) => {
+    test('should be able to change threshold color to purple', async ({ page, dashboardPage, mockNow }) => {
+      await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
       await dashboardPage.startEditing();
       await dashboardPage.editPanel('Single Gauge', async (panelEditor) => {
         await panelEditor.selectTab('Settings');
@@ -95,7 +99,8 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
       await waitForStableCanvas(panel.canvas);
     });
 
-    test('should be able to change default threshold color', async ({ page, dashboardPage }) => {
+    test('should be able to change default threshold color', async ({ page, dashboardPage, mockNow }) => {
+      await mockGaugeChartQueryRangeRequest(dashboardPage, mockNow);
       await dashboardPage.startEditing();
       await dashboardPage.editPanel('Single Gauge', async (panelEditor) => {
         await panelEditor.selectTab('Settings');
@@ -115,9 +120,9 @@ test.describe('Dashboard: Gauge Chart Panel', () => {
   });
 });
 
-function getGaugeChartQueryRangeMocks(mockNow: number): MockQueryRangeConfig {
+async function mockGaugeChartQueryRangeRequest(page: DashboardPage, mockNow: number): Promise<void> {
   // Mock data response, so we can make assertions on consistent response data.
-  return {
+  await page.mockQueryRangeRequests({
     queries: [
       {
         query:
@@ -138,10 +143,10 @@ function getGaugeChartQueryRangeMocks(mockNow: number): MockQueryRangeConfig {
               ],
               startTimeMs: mockNow - 6 * 60 * 60 * 1000,
               endTimeMs: mockNow,
-            }),
+            })
           ),
         },
       },
     ],
-  };
+  });
 }

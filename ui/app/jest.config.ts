@@ -1,4 +1,5 @@
-// Copyright 2023 The Perses Authors
+/** @jest-config-loader ts-node */
+// Copyright The Perses Authors
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -11,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Force ts-node: on Node >= 22.18 Jest would otherwise load this file through Node's native type
+// stripping as ESM, which cannot resolve the extensionless '../jest.shared' import nor `__dirname`.
 import shared from '../jest.shared';
 
-// Just use shared config as-is for now
 export default shared;

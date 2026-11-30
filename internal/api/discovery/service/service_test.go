@@ -29,6 +29,8 @@ import (
 )
 
 type mockGlobalDatasourceService struct {
+	// Embedded so the mock satisfies methods it doesn't exercise.
+	globaldatasource.Service
 	createdEntities []*v1.GlobalDatasource
 	updateCalls     int
 }

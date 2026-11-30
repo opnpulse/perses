@@ -11,13 +11,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Role } from '@perses-dev/client';
+import { Dispatch, ReactElement, useState } from 'react';
 import { Drawer, ErrorAlert, ErrorBoundary } from '@perses-dev/components';
-import type { Dispatch, ReactElement } from 'react';
-import { useState } from 'react';
-
+import { Role } from '@perses-dev/client';
+import { DrawerProps } from '../form-drawers';
 import { DeleteResourceDialog } from '../dialogs';
-import type { DrawerProps } from '../form-drawers';
 import { RoleEditorForm } from './RoleEditorForm';
 
 interface RoleDrawerProps<T extends Role> extends DrawerProps<T> {

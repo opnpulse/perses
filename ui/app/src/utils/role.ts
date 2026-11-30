@@ -11,25 +11,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Subject } from '@perses-dev/client';
+import { Subject } from '@perses-dev/client';
 
 // subjectsSummary returns a formatted string of a list of subjects where max is the amount of subject to show with their name
 export function subjectsSummary(subjects: Subject[], max: number): string {
   if (subjects.length === 0) {
     return 'No subjects';
   }
-  if (subjects.length <= max) {
+  if (subjects.length < max) {
     return subjects.map((subject) => subject.name).join(', ');
   }
   let result = '';
-  let index = 0;
-  for (const subject of subjects) {
-    if (index >= max) {
-      break;
+  subjects.forEach((subject, index) => {
+    if (index < max) {
+      result += `${subject.name}, `;
     }
-    result += `${subject.name}, `;
-    index++;
-  }
+  });
   result += `+${subjects.length - max} others`;
   return result;
 }

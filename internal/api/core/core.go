@@ -70,7 +70,8 @@ func New(conf config.Config, enablePprof bool, registry *prometheus.Registry, ba
 		}
 		runner.WithTaskHelpers(datasourceDiscoveryTasks...)
 	}
-	if conf.Security.Authorization.Provider.Native.Enable {
+	// The SQL backend on this fork creates no Role/RoleBinding/GlobalRole/GlobalRoleBinding tables, so the refresh can never succeed.
+	if conf.Security.Authorization.Provider.Native.Enable && conf.Database.SQL == nil {
 		rbacTask := authorization.NewPermissionRefreshCronTask(dependencyManager.Service().GetAuthorization(), persesDAO)
 		runner.WithTimerTasks(time.Duration(conf.Security.Authorization.Provider.Native.CheckLatestUpdateInterval), rbacTask)
 	}

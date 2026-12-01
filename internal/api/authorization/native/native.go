@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -290,29 +291,16 @@ func loginWithAceCookie(req *http.Request) (*AceUser, error) {
 		return nil, errors.New("PLATFORM_APISERVER_DOMAIN is not set")
 	}
 
-	// Build request to Ace API
-	upReq, err := http.NewRequest("GET", fmt.Sprintf("%v/api/v1/user", apiUrl), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	// Copy cookies
-	for _, cookie := range req.Cookies() {
-		upReq.AddCookie(cookie)
-	}
-
-	// Copy headers + CSRF
-	upReq.Header = req.Header.Clone()
-	if csrf, err := req.Cookie("_csrf"); err == nil {
-		upReq.Header.Set("X-Csrf-Token", csrf.Value)
-	}
-
-	resp, err := aceClient.Do(upReq)
+	resp, err := callAce(req, http.MethodGet, apiUrl+"/api/v1/user", nil)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
+	// b3 in v2_only mode does not serve /api/v1/user.
+	if resp.StatusCode == http.StatusNotFound {
+		return loginWithAceV2(req, apiUrl)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Ace API returned status %d", resp.StatusCode)
 	}
@@ -323,6 +311,78 @@ func loginWithAceCookie(req *http.Request) (*AceUser, error) {
 	}
 
 	return &user, nil
+}
+
+// loginWithAceV2 uses the Connect procedure: b3's v2 REST route accepts only tokens, not the session cookie.
+func loginWithAceV2(req *http.Request, apiUrl string) (*AceUser, error) {
+	resp, err := callAce(req, http.MethodPost, apiUrl+"/api/v2/akp.user.v2.UserService/GetAuthenticatedUser", strings.NewReader("{}"))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Ace v2 API returned status %d", resp.StatusCode)
+	}
+
+	var out struct {
+		User struct {
+			Username      string `json:"username"`
+			FullName      string `json:"fullName"`
+			Email         string `json:"email"`
+			AvatarURL     string `json:"avatarUrl"`
+			Language      string `json:"language"`
+			SiteAdmin     bool   `json:"siteAdmin"`
+			Active        bool   `json:"active"`
+			ProhibitLogin bool   `json:"prohibitLogin"`
+			Location      string `json:"location"`
+			Website       string `json:"website"`
+			Description   string `json:"description"`
+		} `json:"user"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	u := out.User
+	if u.Username == "" {
+		return nil, errors.New("Ace v2 API returned no user")
+	}
+
+	return &AceUser{
+		UserName:      u.Username,
+		FullName:      u.FullName,
+		Email:         u.Email,
+		AvatarURL:     u.AvatarURL,
+		Language:      u.Language,
+		IsAdmin:       u.SiteAdmin,
+		IsActive:      u.Active,
+		ProhibitLogin: u.ProhibitLogin,
+		Location:      u.Location,
+		Website:       u.Website,
+		Description:   u.Description,
+	}, nil
+}
+
+// callAce forwards the caller's cookies, headers and CSRF token to ACE.
+func callAce(req *http.Request, method, url string, body io.Reader) (*http.Response, error) {
+	upReq, err := http.NewRequest(method, url, body)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, cookie := range req.Cookies() {
+		upReq.AddCookie(cookie)
+	}
+
+	upReq.Header = req.Header.Clone()
+	if csrf, err := req.Cookie("_csrf"); err == nil {
+		upReq.Header.Set("X-Csrf-Token", csrf.Value)
+	}
+	if body != nil {
+		upReq.Header.Set("Content-Type", "application/json")
+	}
+
+	return aceClient.Do(upReq)
 }
 
 func (n *native) GetUserProjects(ctx echo.Context, requestAction v1Role.Action, requestScope v1Role.Scope) ([]string, error) {

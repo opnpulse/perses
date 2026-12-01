@@ -52,8 +52,18 @@ export function useBrandingFromCache(): Branding | undefined {
   return data;
 }
 
-export function fetchBranding(): Promise<Branding> {
-  return fetchJson<Branding>(platformURL(resource));
+// The platform serves the branding under v2 when v1 is not available.
+const fallbackResource = '/api/v2/branding';
+
+export async function fetchBranding(): Promise<Branding> {
+  try {
+    return await fetchJson<Branding>(platformURL(resource));
+  } catch (err) {
+    if ((err as StatusError).status === 404) {
+      return fetchJson<Branding>(platformURL(fallbackResource));
+    }
+    throw err;
+  }
 }
 
 /**

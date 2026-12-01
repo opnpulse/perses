@@ -43,7 +43,9 @@
         if (isDarkTheme) {
           document.getElementById('loader').classList.add('dark-theme');
         }
+        // Fall back to the v2 branding API when v1 is not found.
         fetch('/api/v1/branding')
+          .then(function(r) { return r.status === 404 ? fetch('/api/v2/branding') : r; })
           .then(function(r) { return r.json(); })
           .then(function(b) {
             if (b && b.logo) {

@@ -30,6 +30,8 @@ const iLikeBytebuilders = 'i_like_bytebuilders';
 const redirectQueryParam = 'rd';
 const cookieRefreshTime = 500;
 const platformOrganizationsResource = '/api/v1/user/settings/organizations';
+// The platform serves the organizations under v2 when v1 is not available.
+const platformOrganizationsFallbackResource = '/api/v2/user/settings/organizations';
 const platformCSRFCookie = '_csrf';
 const platformCSRFHeader = 'X-Csrf-Token';
 
@@ -206,16 +208,23 @@ export function usePlatformOrganizationList(enabled: boolean): UseQueryResult<Pl
   });
 }
 
-export function getPlatformOrganizations(csrfToken?: string): Promise<Response> {
-  const url = platformURL(platformOrganizationsResource);
+export async function getPlatformOrganizations(csrfToken?: string): Promise<Response> {
   // Platform rejects session-authenticated API calls without a CSRF token (401).
   const headers = csrfToken ? { ...HTTPHeader, [platformCSRFHeader]: csrfToken } : HTTPHeader;
-  return fetch(url, {
-    method: HTTPMethodGET,
-    headers,
-    // The session cookie must also go along when the platform is on another origin (bb.test:3003 in dev).
-    credentials: 'include',
-  });
+  const request = (resource: string): Promise<Response> =>
+    fetch(platformURL(resource), {
+      method: HTTPMethodGET,
+      headers,
+      // The session cookie must also go along when the platform is on another origin (bb.test:3003 in dev).
+      credentials: 'include',
+    });
+
+  const response = await request(platformOrganizationsResource);
+  // Fall back to the v2 API when v1 is not found.
+  if (response.status === 404) {
+    return request(platformOrganizationsFallbackResource);
+  }
+  return response;
 }
 
 const BILLING_ORG_TYPE = 6;

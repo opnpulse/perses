@@ -375,6 +375,10 @@ func callAce(req *http.Request, method, url string, body io.Reader) (*http.Respo
 	}
 
 	upReq.Header = req.Header.Clone()
+	// The browser's Accept-Encoding (gzip, br, zstd) must not be forwarded: the Go client only decompresses
+	// the response when it asks for gzip itself, and b3's v2 API compresses its answers. A compressed body
+	// fails to decode as JSON, which turned every request of a signed-in user into a 401.
+	upReq.Header.Del("Accept-Encoding")
 	if csrf, err := req.Cookie("_csrf"); err == nil {
 		upReq.Header.Set("X-Csrf-Token", csrf.Value)
 	}

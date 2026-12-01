@@ -13,6 +13,7 @@
 
 import { useQuery, UseQueryOptions, UseQueryResult } from '@tanstack/react-query';
 import { fetchJson, StatusError } from '@perses-dev/client';
+import { callPlatformV2, isV2Only, platformURL } from './platform-client';
 
 const resource = '/api/v1/branding';
 
@@ -52,29 +53,45 @@ export function useBrandingFromCache(): Branding | undefined {
   return data;
 }
 
-// The platform serves the branding under v2 when v1 is not available.
-const fallbackResource = '/api/v2/branding';
+// The branding of the v2 API (akp.branding.v2.GetBrandingResponse).
+interface BrandingV2 {
+  logo?: string;
+  favicons?: {
+    favicon16?: string;
+    favicon32?: string;
+    favicon96?: string;
+    favicon196?: string;
+  };
+  primaryColor?: string;
+  runMode?: string;
+  offlineInstaller?: boolean;
+  showAppTag?: boolean;
+  appName?: string;
+}
+
+function fromBrandingV2(b: BrandingV2): Branding {
+  return {
+    appName: b.appName,
+    favicons: b.favicons && {
+      favicon16x16: b.favicons.favicon16,
+      favicon32x32: b.favicons.favicon32,
+      favicon96x96: b.favicons.favicon96,
+      favicon196X196: b.favicons.favicon196,
+    },
+    logo: b.logo,
+    primaryColor: b.primaryColor,
+    runMode: b.runMode,
+    showAppTag: b.showAppTag,
+    isOfflineInstaller: b.offlineInstaller === true,
+  };
+}
 
 export async function fetchBranding(): Promise<Branding> {
-  try {
-    return await fetchJson<Branding>(platformURL(resource));
-  } catch (err) {
-    if ((err as StatusError).status === 404) {
-      return fetchJson<Branding>(platformURL(fallbackResource));
-    }
-    throw err;
+  if (await isV2Only()) {
+    return fromBrandingV2(await callPlatformV2<BrandingV2>('akp.branding.v2.BrandingService/GetBranding'));
   }
+  return fetchJson<Branding>(platformURL(resource));
 }
 
-/**
- * URL of a platform (b3) API. Those live at the root (no Perses API prefix). In local dev on a bb.test
- * host the platform accounts server runs on :3003, mirroring getServerDomain("3003") in ui-modules.
- * b3 only allows CORS from *.bb.test origins, so open Perses at http://bb.test:<port> (not localhost).
- */
-export function platformURL(path: string): string {
-  const { protocol, hostname, origin } = window.location;
-  if (hostname === 'bb.test' || hostname.endsWith('.bb.test')) {
-    return `${protocol}//${hostname}:3003${path}`;
-  }
-  return origin + path;
-}
+// Kept here for the existing imports; it lives with the other platform helpers.
+export { platformURL };

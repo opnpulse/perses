@@ -32,6 +32,7 @@ import {
 } from '../../model/auth/auth-client';
 import { LoginUrl, LogoutUrl, ProfileRoute } from '../../model/route';
 import { HTTPHeader, HTTPMethodGET } from '../../model/http';
+import { iamSignInURL, iamSignOut, isV2Only } from '../../model/platform-client';
 import { PERSES_APP_CONFIG } from '../../config';
 import { activeOrganization } from '../../constants/auth-token';
 import { useDarkMode } from '../../context/DarkMode';
@@ -215,6 +216,15 @@ export function AccountMenu(): ReactElement {
   };
 
   const handleLogout = async (): Promise<void> => {
+    if (await isV2Only()) {
+      // A v2_only platform has no v1 logout page: end the iam session, then go to the iam sign-in page.
+      try {
+        await iamSignOut();
+      } finally {
+        window.location.href = iamSignInURL();
+      }
+      return;
+    }
     await fetch(LogoutUrl, {
       method: HTTPMethodGET,
       headers: HTTPHeader,

@@ -44,6 +44,7 @@ import HomeView from './views/home/HomeView';
 import App from './App';
 import { PERSES_APP_CONFIG } from './config';
 import { buildRedirectQueryString, useIsAccessTokenExist } from './model/auth/auth-client';
+import { iamSignInURL, isV2Only } from './model/platform-client';
 
 // Other routes are lazy-loaded for code-splitting
 const ImportView = lazy(() => import('./views/import/ImportView'));
@@ -199,7 +200,10 @@ function RequireAuth(): ReactElement | null {
   if (location.pathname !== '' && location.pathname !== '/') {
     redirectUrl += `?${buildRedirectQueryString(location.pathname + location.search)}`;
   }
-  window.location.href = redirectUrl;
+  // A v2_only platform signs in through iam (Casdoor), which comes back to the current page.
+  void isV2Only().then((v2Only) => {
+    window.location.href = v2Only ? iamSignInURL() : redirectUrl;
+  });
 
   return null;
 }

@@ -19,7 +19,8 @@ import { useEffect, useState } from 'react';
 import { useQueryParam } from 'use-query-params';
 import buildURL from '../url-builder';
 import { HTTPHeader, HTTPMethodGET, HTTPMethodPOST } from '../http';
-import { platformURL, useBrandingFromCache } from '../branding-client';
+import { useBrandingFromCache } from '../branding-client';
+import { callPlatformV2, isV2Only, platformURL } from '../platform-client';
 import { activeOrganization } from '../../constants/auth-token';
 import { useCurrentUser } from '../user-client';
 
@@ -30,8 +31,6 @@ const iLikeBytebuilders = 'i_like_bytebuilders';
 const redirectQueryParam = 'rd';
 const cookieRefreshTime = 500;
 const platformOrganizationsResource = '/api/v1/user/settings/organizations';
-// The platform serves the organizations under v2 when v1 is not available.
-const platformOrganizationsFallbackResource = '/api/v2/user/settings/organizations';
 const platformCSRFCookie = '_csrf';
 const platformCSRFHeader = 'X-Csrf-Token';
 
@@ -196,35 +195,70 @@ export function usePlatformOrganizationList(enabled: boolean): UseQueryResult<Pl
 
   return useQuery<PlatformOrganization[] | null>({
     queryKey: [platformOrganizationsResource],
-    queryFn: async () => {
-      const response = await getPlatformOrganizations(csrfToken);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch platform organizations: ${response.statusText}`);
-      }
-      return response.json();
-    },
+    queryFn: () => getPlatformOrganizations(csrfToken),
     // Used for the billing check (offline installations) and for org avatars in the account menu.
     enabled,
   });
 }
 
-export async function getPlatformOrganizations(csrfToken?: string): Promise<Response> {
+// An organization of the v2 API (akp.settings.v2.Organization).
+interface PlatformOrganizationV2 {
+  id?: string;
+  name?: string;
+  fullName?: string;
+  avatarUrl?: string;
+  description?: string;
+  website?: string;
+  location?: string;
+  type?: string;
+  rancherManagementClusterEndpoint?: string;
+  visibility?: string;
+}
+
+// The v1 numbers of the organization types (OrganizationType in b3), keyed by their v2 name.
+const orgTypeFromV2: Record<string, number> = {
+  ORGANIZATION_TYPE_BASIC: 1,
+  ORGANIZATION_TYPE_RANCHER: 2,
+  ORGANIZATION_TYPE_CLIENT: 3,
+  ORGANIZATION_TYPE_MARKETPLACE: 4,
+  ORGANIZATION_TYPE_DBAAS: 5,
+};
+
+function fromOrganizationV2(org: PlatformOrganizationV2): PlatformOrganization {
+  return {
+    id: Number(org.id ?? 0),
+    username: org.name ?? '',
+    full_name: org.fullName,
+    avatar_url: org.avatarUrl,
+    description: org.description,
+    website: org.website,
+    location: org.location,
+    rancherManagementClusterEndPoint: org.rancherManagementClusterEndpoint,
+    visibility: org.visibility,
+    orgType: org.type ? orgTypeFromV2[org.type] : undefined,
+  };
+}
+
+export async function getPlatformOrganizations(csrfToken?: string): Promise<PlatformOrganization[]> {
+  if (await isV2Only()) {
+    const res = await callPlatformV2<{ organizations?: PlatformOrganizationV2[] }>(
+      'akp.settings.v2.UserOrganizationService/ListOrganizations'
+    );
+    return (res.organizations ?? []).map(fromOrganizationV2);
+  }
+
   // Platform rejects session-authenticated API calls without a CSRF token (401).
   const headers = csrfToken ? { ...HTTPHeader, [platformCSRFHeader]: csrfToken } : HTTPHeader;
-  const request = (resource: string): Promise<Response> =>
-    fetch(platformURL(resource), {
-      method: HTTPMethodGET,
-      headers,
-      // The session cookie must also go along when the platform is on another origin (bb.test:3003 in dev).
-      credentials: 'include',
-    });
-
-  const response = await request(platformOrganizationsResource);
-  // Fall back to the v2 API when v1 is not found.
-  if (response.status === 404) {
-    return request(platformOrganizationsFallbackResource);
+  const response = await fetch(platformURL(platformOrganizationsResource), {
+    method: HTTPMethodGET,
+    headers,
+    // The session cookie must also go along when the platform is on another origin (bb.test:3003 in dev).
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch platform organizations: ${response.statusText}`);
   }
-  return response;
+  return response.json();
 }
 
 const BILLING_ORG_TYPE = 6;

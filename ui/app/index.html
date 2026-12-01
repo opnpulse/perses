@@ -43,9 +43,24 @@
         if (isDarkTheme) {
           document.getElementById('loader').classList.add('dark-theme');
         }
-        // Fall back to the v2 branding API when v1 is not found.
-        fetch('/api/v1/branding')
-          .then(function(r) { return r.status === 404 ? fetch('/api/v2/branding') : r; })
+        // A v2_only platform (GetServerInfo) serves the branding through the v2 API, otherwise through v1.
+        // Same as src/model/platform-client.ts, which the loading screen can't import.
+        function platformV2(procedure) {
+          var csrf = document.cookie.split('; ').find(function(c) { return c.indexOf('_csrf=') === 0; });
+          var headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'xmlhttprequest' };
+          if (csrf) {
+            headers['X-Csrf-Token'] = decodeURIComponent(csrf.slice('_csrf='.length));
+          }
+          return fetch('/api/v2/' + procedure, { method: 'POST', credentials: 'include', headers: headers, body: '{}' });
+        }
+        platformV2('akp.misc.v2.ServerInfoService/GetServerInfo')
+          .then(function(r) { return r.ok ? r.json() : {}; })
+          .catch(function() { return {}; })
+          .then(function(info) {
+            return info.identityMode === 'IDENTITY_MODE_V2_ONLY'
+              ? platformV2('akp.branding.v2.BrandingService/GetBranding')
+              : fetch('/api/v1/branding');
+          })
           .then(function(r) { return r.json(); })
           .then(function(b) {
             if (b && b.logo) {
